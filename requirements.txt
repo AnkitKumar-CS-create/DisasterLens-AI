@@ -1,0 +1,45 @@
+# DisasterVision AI — dependencies actually imported by src/.
+# Pins reflect latest stable PyPI releases as of 2026-08-22.
+#
+# torchvision, tqdm, and pyyaml are not imported directly anywhere in this
+# codebase but are still installed automatically as required transitive
+# dependencies of segmentation-models-pytorch/albumentations/timm - they're
+# intentionally left unpinned here since this project doesn't import them.
+
+# --- Deep learning core (PyTorch with Apple Silicon MPS backend) ---
+torch==2.13.0
+
+# --- Segmentation models (U-Net + pretrained encoders) ---
+segmentation-models-pytorch==0.5.0
+
+# --- Image augmentation ---
+albumentations==2.0.8
+
+# --- Array / image IO ---
+numpy==2.5.2
+pillow==12.3.0
+opencv-python-headless==5.0.0.93
+
+# --- Training utilities ---
+tensorboard==2.21.0
+
+# --- API backend ---
+fastapi==0.141.1
+uvicorn==0.52.4
+uvloop==0.22.1
+httptools==0.8.0
+python-multipart==0.0.32
+
+# --- PDF report generation (Feature 3) ---
+# reportlab: pure-Python, no external system libraries required (unlike
+# weasyprint/wkhtmltopdf which need Cairo/Pango or a separate binary) - the
+# only new dependency this feature needs.
+reportlab==5.0.1
+
+# --- Testing (tests/) ---
+# httpx is what fastapi.testclient.TestClient uses internally to call the
+# app in-process (no real HTTP server needed for the test suite) - already
+# installed transitively via fastapi, pinned here because tests/ now
+# depends on it directly.
+pytest==9.1.1
+httpx==0.28.1

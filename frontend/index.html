@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DisasterVision AI</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar__inner">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true">◈</span>
+        <span class="brand__name">DisasterVision AI</span>
+      </div>
+      <div class="topbar__status" id="apiStatus" aria-live="polite">
+        <span class="status-dot" data-state="checking"></span>
+        <span class="status-text">Checking backend…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="app">
+    <!-- ============ DASHBOARD ============ -->
+    <section class="hero" id="dashboardView">
+      <div class="hero__intro">
+        <h1>Automated Building Damage Assessment</h1>
+        <p>
+          Upload a pre-disaster and post-disaster satellite image of the same location.
+          DisasterVision AI localizes buildings and classifies per-pixel damage severity
+          (no damage, minor, major, destroyed) using a two-stage deep learning pipeline.
+        </p>
+      </div>
+
+      <div class="upload-grid">
+        <div class="dropzone" id="dropzonePre" data-role="pre" tabindex="0" role="button"
+             aria-label="Upload pre-disaster image">
+          <input type="file" id="filePre" accept="image/png,image/jpeg,image/webp,image/tiff" hidden />
+          <div class="dropzone__label">Pre-disaster image</div>
+          <div class="dropzone__body">
+            <div class="dropzone__icon" aria-hidden="true">⬆</div>
+            <p class="dropzone__text">Drag &amp; drop or click to browse</p>
+            <p class="dropzone__hint">PNG · JPEG · WEBP · TIFF</p>
+          </div>
+          <img class="dropzone__preview" id="previewPre" alt="" hidden />
+          <button class="dropzone__clear" id="clearPre" type="button" hidden aria-label="Remove pre-disaster image">✕</button>
+        </div>
+
+        <div class="dropzone" id="dropzonePost" data-role="post" tabindex="0" role="button"
+             aria-label="Upload post-disaster image">
+          <input type="file" id="filePost" accept="image/png,image/jpeg,image/webp,image/tiff" hidden />
+          <div class="dropzone__label">Post-disaster image</div>
+          <div class="dropzone__body">
+            <div class="dropzone__icon" aria-hidden="true">⬆</div>
+            <p class="dropzone__text">Drag &amp; drop or click to browse</p>
+            <p class="dropzone__hint">PNG · JPEG · WEBP · TIFF</p>
+          </div>
+          <img class="dropzone__preview" id="previewPost" alt="" hidden />
+          <button class="dropzone__clear" id="clearPost" type="button" hidden aria-label="Remove post-disaster image">✕</button>
+        </div>
+      </div>
+
+      <div class="controls">
+        <label class="threshold" for="thresholdInput">
+          Building threshold
+          <input type="range" id="thresholdInput" min="0.05" max="0.95" step="0.05" value="0.5" />
+          <output id="thresholdValue">0.50</output>
+        </label>
+
+        <button class="btn btn--primary" id="analyzeBtn" type="button" disabled>
+          Analyze Images
+        </button>
+      </div>
+
+      <div class="error-banner" id="errorBanner" role="alert" hidden>
+        <span class="error-banner__icon" aria-hidden="true">⚠</span>
+        <span id="errorBannerText"></span>
+        <button class="error-banner__dismiss" id="dismissError" type="button" aria-label="Dismiss error">✕</button>
+      </div>
+    </section>
+
+    <!-- ============ LOADING ============ -->
+    <section class="loading-state" id="loadingView" role="status" aria-live="polite" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p>Running two-stage inference on Apple Silicon (MPS)…</p>
+      <p class="loading-state__sub">Stage 1: building localization → Stage 2: damage classification</p>
+    </section>
+
+    <!-- ============ RESULTS ============ -->
+    <section class="results" id="resultsView" hidden>
+      <div class="results__header">
+        <div>
+          <h2>Analysis Results</h2>
+          <p class="results__disclaimer">Model estimate — not a verified damage assessment.</p>
+        </div>
+        <button class="btn btn--ghost" id="newAnalysisBtn" type="button">Analyze Another Image</button>
+      </div>
+
+      <div class="results__layout">
+        <div class="viewer">
+          <div class="viewer__frame">
+            <img id="viewerImage" alt="Model output visualization" />
+          </div>
+          <div class="viewer__tabs" role="tablist" aria-label="Visualization layers">
+            <button class="tab" data-view="original" role="tab" aria-selected="true">Original</button>
+            <button class="tab" data-view="building_overlay" role="tab" aria-selected="false">Building Localization</button>
+            <button class="tab" data-view="damage_overlay" role="tab" aria-selected="false">Damage Segmentation</button>
+            <button class="tab" data-view="combined_overlay" role="tab" aria-selected="false">Combined</button>
+          </div>
+          <div class="viewer__legend">
+            <span class="legend-item"><span class="legend-swatch" style="background:#1e64f0"></span>Building</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#228b22"></span>No Damage</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#f0d228"></span>Minor Damage</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#ff8c00"></span>Major Damage</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#dc1414"></span>Destroyed</span>
+          </div>
+        </div>
+
+        <aside class="summary">
+          <div class="card">
+            <h3 class="card__title">Building Detection</h3>
+            <div class="stat-row">
+              <span class="badge" id="buildingBadge">—</span>
+              <span class="stat-value" id="buildingProb">—</span>
+            </div>
+            <div class="meter">
+              <div class="meter__fill" id="buildingMeter"></div>
+            </div>
+            <p class="card__hint">Mean building probability · threshold <span id="thresholdUsed">—</span></p>
+          </div>
+
+          <div class="card">
+            <h3 class="card__title">Damage Classes Detected</h3>
+            <div class="badge-row" id="damageBadges"><span class="muted">—</span></div>
+          </div>
+
+          <div class="card">
+            <h3 class="card__title">Damage Class Breakdown</h3>
+            <p class="card__hint" style="margin:0 0 10px">Share of image area per class</p>
+            <div id="damageBars" class="bar-list"></div>
+          </div>
+
+          <div class="card card--split">
+            <div>
+              <h3 class="card__title">Image Resolution</h3>
+              <p class="card__big" id="imageRes">—</p>
+            </div>
+            <div>
+              <h3 class="card__title">Inference Time</h3>
+              <p class="card__big" id="inferTime">—</p>
+            </div>
+          </div>
+
+          <div class="card card--muted">
+            <h3 class="card__title">Model</h3>
+            <p class="card__mono" id="modelInfo">—</p>
+          </div>
+        </aside>
+      </div>
+
+      <!-- ============ CHANGE ANALYSIS ============ -->
+      <div class="change-section">
+        <div class="change-section__header">
+          <h2>Before vs After Change Analysis</h2>
+          <p class="results__disclaimer">Model-derived comparison, based on the same Stage 1/Stage 2 predictions above.</p>
+        </div>
+
+        <div id="changeUnavailable" class="card change-unavailable" hidden>
+          <p id="changeUnavailableText">—</p>
+        </div>
+
+        <div id="changeAvailableContent" hidden>
+          <div class="change-compare">
+            <figure class="change-compare__item">
+              <img id="comparePreImg" alt="Pre-disaster image" />
+              <figcaption>Pre-disaster</figcaption>
+            </figure>
+            <figure class="change-compare__item">
+              <img id="comparePostImg" alt="Post-disaster image" />
+              <figcaption>Post-disaster</figcaption>
+            </figure>
+          </div>
+
+          <div class="results__layout">
+            <div class="viewer">
+              <div class="viewer__frame">
+                <img id="changeMapImage" alt="Change map: buildings tinted by unchanged/damage status" />
+              </div>
+              <div class="viewer__legend">
+                <span class="legend-item"><span class="legend-swatch" style="background:#14b8a6"></span>Unchanged</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#f0d228"></span>Minor</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#ff8c00"></span>Major</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#dc1414"></span>Destroyed</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#9ca3af"></span>Uncertain</span>
+              </div>
+              <p class="card__hint">Building area outside the detected footprint is dimmed for context.</p>
+            </div>
+
+            <aside class="summary">
+              <div class="card change-summary" id="changeSummaryCard">
+                <h3 class="card__title">Summary <span class="badge badge--muted-label">Model-derived estimate</span></h3>
+                <p class="change-summary__line">Building area affected: <strong id="caAffectedLine">—</strong></p>
+                <p class="change-summary__line">Major/Destroyed area: <strong id="caMajorDestroyedLine">—</strong></p>
+                <p class="change-summary__line">Overall change: <span class="badge" id="caLevelBadge">—</span></p>
+              </div>
+
+              <div class="card card--split">
+                <div>
+                  <h3 class="card__title">Detected Building Area</h3>
+                  <p class="card__big" id="caDetectedArea">—</p>
+                </div>
+                <div>
+                  <h3 class="card__title">Unchanged Area</h3>
+                  <p class="card__big" id="caUnchangedArea">—</p>
+                </div>
+              </div>
+
+              <div class="card card--split">
+                <div>
+                  <h3 class="card__title">Affected Area</h3>
+                  <p class="card__big" id="caAffectedArea">—</p>
+                </div>
+                <div>
+                  <h3 class="card__title">Major+Destroyed</h3>
+                  <p class="card__big" id="caMajorDestroyedArea">—</p>
+                </div>
+              </div>
+
+              <p class="card__hint change-section__footnote">
+                Percentages of detected building area, from pixel counts — this pipeline has no
+                geographic resolution for uploaded images, so no physical area units are used.
+              </p>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ SEVERITY ASSESSMENT ============ -->
+      <div class="change-section">
+        <div class="change-section__header">
+          <h2>Disaster Severity Assessment</h2>
+          <p class="results__disclaimer">
+            Model-Derived Severity Score — not an official structural safety or disaster-risk assessment.
+          </p>
+        </div>
+
+        <div id="severityUnavailable" class="card change-unavailable" hidden>
+          <p id="severityUnavailableText">—</p>
+        </div>
+
+        <div id="severityAvailableContent" hidden>
+          <div class="results__layout">
+            <div class="viewer">
+              <div class="viewer__frame">
+                <img id="severityMapImage" alt="Severity map: buildings colored by predicted damage class" />
+              </div>
+              <div class="viewer__legend">
+                <span class="legend-item"><span class="legend-swatch" style="background:#228b22"></span>No Damage</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#f0d228"></span>Minor Damage</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#ff8c00"></span>Major Damage</span>
+                <span class="legend-item"><span class="legend-swatch" style="background:#dc1414"></span>Destroyed</span>
+              </div>
+              <p class="card__hint">Same visualization as the Damage Segmentation tab above.</p>
+            </div>
+
+            <aside class="summary">
+              <div class="card change-summary">
+                <h3 class="card__title">Overall Damage Severity <span class="badge badge--muted-label">Model-Derived Severity Score</span></h3>
+                <p class="severity-score"><span id="severityScoreValue">—</span><span class="severity-score__max">/ 100</span></p>
+                <span class="badge" id="severityLevelBadge">—</span>
+              </div>
+
+              <div class="card card--split">
+                <div>
+                  <h3 class="card__title">Buildings Detected</h3>
+                  <p class="card__big" id="severityBuildingsDetected">—</p>
+                </div>
+                <div>
+                  <h3 class="card__title">Detected Building Area</h3>
+                  <p class="card__big" id="severityDetectedArea">—</p>
+                </div>
+              </div>
+
+              <div class="card card--split">
+                <div>
+                  <h3 class="card__title">Affected Building Area</h3>
+                  <p class="card__big" id="severityAffectedArea">—</p>
+                </div>
+                <div>
+                  <h3 class="card__title">Major + Destroyed</h3>
+                  <p class="card__big" id="severityMajorDestroyed">—</p>
+                </div>
+              </div>
+
+              <div class="card">
+                <h3 class="card__title">Per-Class Area (of image)</h3>
+                <div id="severityClassBars" class="bar-list"></div>
+              </div>
+
+              <p class="card__hint change-section__footnote">
+                Severity score is derived from predicted pixel-level damage classes and is not an
+                official structural safety or disaster-risk assessment. Weights: no-damage 0,
+                minor 25, major 65, destroyed 100 — averaged over classified building pixels.
+              </p>
+            </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ REPORT GENERATION ============ -->
+      <div class="change-section report-section">
+        <div class="change-section__header">
+          <h2>Assessment Report</h2>
+          <p class="results__disclaimer">Export a PDF summary of everything above, generated from this analysis.</p>
+        </div>
+        <button class="btn btn--primary" id="generateReportBtn" type="button">Generate Assessment Report</button>
+        <div class="error-banner" id="reportErrorBanner" role="alert" hidden>
+          <span class="error-banner__icon" aria-hidden="true">⚠</span>
+          <span id="reportErrorBannerText"></span>
+          <button class="error-banner__dismiss" id="reportDismissError" type="button" aria-label="Dismiss error">✕</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>DisasterVision AI — research prototype. Predictions are model estimates, not verified damage reports.</p>
+  </footer>
+
+  <script src="/static/js/config.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

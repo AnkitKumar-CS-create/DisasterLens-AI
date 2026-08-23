@@ -1,0 +1,24 @@
+{
+  "computed_from": "train split only (splits/train_val_split.csv), pixel counts from data/raw/train/targets",
+  "num_train_tiles": 2341,
+  "stage1_pre_disaster_pixel_hist": {
+    "background": 2315081904,
+    "building": 139634512
+  },
+  "stage1_pos_weight_raw": 16.579582445921393,
+  "stage1_pos_weight": 4.071803340771923,
+  "stage2_post_disaster_pixel_hist": {
+    "background": 2316294962,
+    "no-damage": 97205050,
+    "minor-damage": 13954993,
+    "major-damage": 18569720,
+    "destroyed": 8691691
+  },
+  "stage2_class_weights": {
+    "background": 0.10808925619980489,
+    "no-damage": 0.5276366970940034,
+    "minor-damage": 1.3925611291373203,
+    "major-damage": 1.2071924126458264,
+    "destroyed": 1.7645205049230452
+  }
+}

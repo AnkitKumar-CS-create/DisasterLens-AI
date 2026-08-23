@@ -1,0 +1,54 @@
+# --- Dataset (raw/interim/processed imagery, labels, masks) ---
+# Never commit dataset contents. Split manifests live outside data/ (see splits/).
+data/
+
+# --- Python virtual environment ---
+.venv/
+venv/
+env/
+
+# --- Python caches / build artifacts ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- macOS junk ---
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# --- Model checkpoints / weights / experiment artifacts ---
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.h5
+*.safetensors
+checkpoints/
+runs/
+lightning_logs/
+mlruns/
+wandb/
+outputs/
+
+# --- Logs ---
+*.log
+logs/
+
+# --- Environment / secrets ---
+.env
+.env.*
+
+# --- Editor/IDE ---
+.vscode/
+.idea/
