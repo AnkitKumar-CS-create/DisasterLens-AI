@@ -1,6 +1,13 @@
 # --- Dataset (raw/interim/processed imagery, labels, masks) ---
 # Never commit dataset contents. Split manifests live outside data/ (see splits/).
-data/
+# Anchored to the repo root (leading slash) - an unanchored `data/` also
+# matches src/data/ (the real dataset-loading Python package: transforms.py,
+# dataset.py, etc., imported as `from data.transforms import ...` since
+# PYTHONPATH=src puts src/ on the import path), which silently excluded it
+# from every commit and broke `import api.main` on a fresh checkout
+# (ModuleNotFoundError: No module named 'data') even though it worked
+# locally against the already-present, never-removed working-tree files.
+/data/
 
 # --- Python virtual environment ---
 .venv/
