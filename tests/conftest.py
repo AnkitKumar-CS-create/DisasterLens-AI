@@ -17,10 +17,26 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_PRE = PROJECT_ROOT / "data" / "raw" / "train" / "images" / "hurricane-matthew_00000302_pre_disaster.png"
 SAMPLE_POST = PROJECT_ROOT / "data" / "raw" / "train" / "images" / "hurricane-matthew_00000302_post_disaster.png"
 
-pytestmark = pytest.mark.skipif(
-    not (SAMPLE_PRE.exists() and SAMPLE_POST.exists()),
-    reason="Sample xBD image pair not found under data/raw/ - dataset is not bundled in the repo",
+SAMPLE_DATA_MISSING_REASON = (
+    "Sample xBD image pair not found under data/raw/ - dataset is not bundled in the repo"
 )
+
+
+def pytest_collection_modifyitems(config, items):
+    """A bare module-level `pytestmark` here would only apply to tests
+    defined IN conftest.py itself (there are none) - it does not
+    propagate to sibling test modules, which is the actual pytest
+    semantics despite how it reads. This hook is the standard, correct
+    way to conditionally skip every collected test from a conftest.py,
+    and is what the rest of this file's skip-when-no-data intent (and
+    the CI workflow's own "reports as SKIPPED, not failed" comment)
+    already assumed was happening.
+    """
+    if SAMPLE_PRE.exists() and SAMPLE_POST.exists():
+        return
+    skip_marker = pytest.mark.skip(reason=SAMPLE_DATA_MISSING_REASON)
+    for item in items:
+        item.add_marker(skip_marker)
 
 
 @pytest.fixture(scope="session")
