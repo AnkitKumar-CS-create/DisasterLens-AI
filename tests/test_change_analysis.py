@@ -82,3 +82,36 @@ def test_change_level_thresholds(affected_frac, expected_level):
 def test_shape_mismatch_raises_value_error():
     with pytest.raises(ValueError):
         compute_change_analysis(np.zeros((4, 4), dtype=np.uint8), np.zeros((5, 5), dtype=np.uint8))
+
+
+def test_typical_case_includes_matching_region():
+    # Same synthetic setup as test_typical_case_computes_exact_fractions:
+    # a single contiguous 5x10 building block, so the whole detected
+    # building area is exactly one connected component, and that region's
+    # stats must match the whole-image aggregate exactly (Sprint 1).
+    building_mask = np.zeros((10, 10), dtype=np.uint8)
+    building_mask[0:5, :] = 1
+
+    damage_mask = np.zeros((10, 10), dtype=np.uint8)
+    damage_mask[0:5, 0:5] = 1
+    damage_mask[0:2, 5:10] = 2
+    damage_mask[2:4, 5:10] = 3
+    damage_mask[4:5, 5:10] = 4
+
+    result = compute_change_analysis(building_mask, damage_mask)
+
+    assert len(result["regions"]) == 1
+    region = result["regions"][0]
+    assert region["region_id"] == 1
+    assert region["area"] == result["detected_building_pixels"] == 50
+    assert region["affected_fraction"] == pytest.approx(result["affected_building_fraction"])
+    assert region["change_level"] == result["overall_change_level"] == "HIGH"
+
+
+def test_no_building_detected_has_empty_regions():
+    building_mask = np.zeros((10, 10), dtype=np.uint8)
+    damage_mask = np.zeros((10, 10), dtype=np.uint8)
+
+    result = compute_change_analysis(building_mask, damage_mask)
+
+    assert result["regions"] == []

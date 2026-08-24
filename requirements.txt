@@ -1,4 +1,4 @@
-# DisasterVision AI — dependencies actually imported by src/.
+# TerraShield AI — dependencies actually imported by src/.
 # Pins reflect latest stable PyPI releases as of 2026-08-22.
 #
 # torchvision, tqdm, and pyyaml are not imported directly anywhere in this
@@ -30,7 +30,7 @@ uvloop==0.22.1
 httptools==0.8.0
 python-multipart==0.0.32
 
-# --- PDF report generation (Feature 3) ---
+# --- PDF report generation ---
 # reportlab: pure-Python, no external system libraries required (unlike
 # weasyprint/wkhtmltopdf which need Cairo/Pango or a separate binary) - the
 # only new dependency this feature needs.

@@ -1,4 +1,4 @@
-/* DisasterVision AI - frontend styles */
+/* TerraShield AI - frontend styles */
 
 :root {
   --bg: #0b1220;
@@ -18,10 +18,14 @@
   --dmg-minor-damage: #f0d228;
   --dmg-major-damage: #ff8c00;
   --dmg-destroyed: #dc1414;
+  --dmg-building: #1e64f0;
+  --dmg-unchanged: #14b8a6;
+  --dmg-uncertain: #9ca3af;
 
   --radius: 12px;
   --radius-sm: 8px;
   --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.45);
   --transition: 180ms ease;
 }
 
@@ -32,6 +36,15 @@
    rule below would silently un-hide the element). */
 [hidden] { display: none !important; }
 
+html {
+  /* Native browser smooth-scroll (scroll-behavior: smooth) was tried here
+     and found unreliable on this page's longer jumps - testing showed it
+     could get interrupted partway and never reach the target anchor, on
+     both plain <a href="#id"> navigation and JS-triggered scrollIntoView.
+     Plain (instant) scrolling, used everywhere on this page, is
+     guaranteed-correct instead. */
+  overflow-anchor: none;
+}
 html, body {
   margin: 0;
   padding: 0;
@@ -41,14 +54,25 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3 { margin: 0 0 0.4em; font-weight: 650; letter-spacing: -0.01em; }
+/* ---------- Type scale (Sprint 9) ---------- */
+h1, h2, h3, h4 { margin: 0 0 0.4em; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
+h1 { font-size: clamp(1.6rem, 3vw, 2.2rem); }
+h2 { font-size: 1.35rem; }
+h3 { font-size: 1.05rem; }
+h4 { font-size: 0.92rem; }
 
 button {
   font-family: inherit;
   cursor: pointer;
 }
 
+/* Broad, consistent focus-visible coverage - every interactive element
+   type used across the app, not just the ones a prior sprint happened to
+   touch. Component-specific rules below (e.g. .priority-tile--clickable)
+   layer additional styling on top of this baseline, never instead of it. */
+a:focus-visible,
 button:focus-visible,
+select:focus-visible,
 .dropzone:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--accent-strong);
@@ -71,19 +95,91 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap; /* the status pill's text is dynamic (device name varies) - wraps to its own line rather than colliding with the brand on narrow screens */
 }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.1rem; }
 .brand__mark { color: var(--accent-strong); font-size: 1.3rem; }
 
-.topbar__status { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: var(--text-muted); }
+/* ---------- Skip link (a11y) ---------- */
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 12px;
+  z-index: 100;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  padding: 10px 16px;
+  border-radius: var(--radius-sm);
+  font-weight: 600;
+  font-size: 0.85rem;
+  transition: top 150ms ease;
+}
+.skip-link:focus { top: 12px; }
+
+/* ---------- Section nav (Sprint 9) ---------- */
+/* Sticky in-page jump-nav for the long Results view - stacks directly
+   under the sticky topbar (top offset matches topbar's rendered height)
+   so both stay visible together while scrolling. Hidden via [hidden]
+   until app.js reveals it once results exist. */
+.section-nav {
+  position: sticky;
+  top: 53px;
+  z-index: 9;
+  background: rgba(11, 18, 32, 0.92);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--border);
+}
+.section-nav__inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.section-nav__inner::-webkit-scrollbar { display: none; }
+.section-nav__link {
+  flex-shrink: 0;
+  padding: 11px 14px;
+  font-size: 0.83rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  border-bottom: 2px solid transparent;
+  transition: color var(--transition), border-color var(--transition);
+  white-space: nowrap;
+}
+.section-nav__link:hover { color: var(--text); }
+.section-nav__link:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; border-radius: 3px; }
+.section-nav__link.active { color: var(--accent-strong); border-bottom-color: var(--accent-strong); }
+
+.inline-link { color: var(--accent-strong); text-decoration: underline; text-underline-offset: 2px; }
+.inline-link:hover { color: var(--accent); }
+
+.topbar__status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 6px 14px 6px 10px;
+  transition: border-color var(--transition);
+}
 .status-dot {
   width: 8px; height: 8px; border-radius: 50%;
   background: var(--text-muted);
   transition: background var(--transition);
+  flex-shrink: 0;
 }
-.status-dot[data-state="ok"] { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.status-dot[data-state="ok"] { background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: statusPulseRing 1.8s ease-out infinite; }
 .status-dot[data-state="error"] { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
 .status-dot[data-state="checking"] { background: var(--warn); }
+.topbar__status:has(.status-dot[data-state="error"]) { border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
 
 /* ---------- Layout ---------- */
 .app { max-width: 1200px; margin: 0 auto; padding: 32px 24px 64px; }
@@ -193,6 +289,16 @@ input:focus-visible {
 }
 .threshold input[type="range"] { accent-color: var(--accent-strong); width: 140px; }
 .threshold output { color: var(--text); font-variant-numeric: tabular-nums; min-width: 2.6em; }
+.threshold input[type="number"] {
+  width: 3.6em;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  padding: 4px 6px;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
 
 .btn {
   border: none;
@@ -208,12 +314,14 @@ input:focus-visible {
 }
 .btn--primary:hover:not(:disabled) { background: var(--accent-strong); transform: translateY(-1px); }
 .btn--primary:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn--primary.btn--success { background: var(--ok); }
 .btn--ghost {
   background: transparent;
   color: var(--accent-strong);
   border: 1px solid var(--border);
 }
 .btn--ghost:hover { border-color: var(--accent-strong); }
+.btn--sm { padding: 6px 14px; font-size: 0.8rem; }
 
 /* ---------- Error banner ---------- */
 .error-banner {
@@ -248,7 +356,36 @@ input:focus-visible {
   color: var(--text-muted);
   animation: fadeIn 250ms ease;
 }
-.loading-state__sub { font-size: 0.85rem; }
+.loading-state__title { font-size: 1.05rem; font-weight: 600; color: var(--text); margin: 4px 0 0; }
+.loading-state__sub { font-size: 0.85rem; min-height: 1.2em; }
+.loading-state__stages {
+  display: flex;
+  gap: 22px;
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: 0.78rem;
+}
+.loading-state__stages li {
+  position: relative;
+  padding-left: 16px;
+  animation: stagePulse 2.4s ease-in-out infinite;
+}
+.loading-state__stages li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.loading-state__stages li:nth-child(2) { animation-delay: 0.5s; }
+.loading-state__stages li:nth-child(3) { animation-delay: 1.0s; }
+@media (max-width: 640px) { .loading-state__stages { flex-direction: column; align-items: flex-start; gap: 8px; } }
+
 .spinner {
   width: 42px; height: 42px;
   border-radius: 50%;
@@ -258,6 +395,24 @@ input:focus-visible {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes stagePulse { 0%, 100% { color: var(--text-muted); } 50% { color: var(--accent-strong); } }
+@keyframes statusPulseRing {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); }
+  100% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--ok) 0%, transparent); }
+}
+
+/* Users who've asked the OS for reduced motion get every animation/
+   transition collapsed to instant - functionality is unaffected, this
+   purely removes movement (spinner still communicates "loading" via its
+   static ring + the status-text copy, everything else is decorative). */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 
 /* ---------- Results ---------- */
 .results { animation: fadeIn 300ms ease; }
@@ -291,8 +446,481 @@ input:focus-visible {
   display: flex;
   align-items: center;
   justify-content: center;
+  position: relative;
 }
 .viewer__frame img { width: 100%; height: 100%; object-fit: contain; }
+
+/* ---------- Change regions (Sprint 1) ---------- */
+/* .region-overlay is sized/positioned in JS to exactly match the
+   change-map image's rendered box within .viewer__frame (which is always
+   a 1:1 square per the rule above, so this reduces to a pure aspect-ratio
+   calculation - see computeContainRectPercent() in app.js), so region
+   boxes line up with the actual image pixels regardless of upload
+   aspect ratio or display size. */
+.region-overlay { position: absolute; }
+.region-box {
+  position: absolute;
+  border: 2px solid;
+  background: transparent;
+  border-radius: 3px;
+  padding: 0;
+  cursor: pointer;
+}
+.region-box:hover, .region-box.active { outline: 2px solid #fff; outline-offset: 1px; }
+.region-box__label {
+  position: absolute;
+  top: -9px;
+  left: -2px;
+  font-size: 10px;
+  line-height: 1;
+  font-weight: 700;
+  color: #0b1220;
+  padding: 1px 4px;
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.change-regions__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.inspect-toggle { display: flex; gap: 4px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 999px; padding: 3px; }
+.inspect-toggle__btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.inspect-toggle__btn:hover { color: var(--text); }
+.inspect-toggle__btn[aria-selected="true"] { background: var(--accent); color: var(--accent-contrast); }
+
+.region-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.region-row {
+  display: grid;
+  grid-template-columns: 24px 1fr auto auto auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 0.82rem;
+  transition: border-color var(--transition);
+}
+.region-row:hover, .region-row.active { border-color: var(--accent); }
+.region-row__id {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #0b1220;
+}
+.region-row__area, .region-row__severity { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.region-row__ref { color: var(--text-muted); font-size: 0.75rem; white-space: nowrap; }
+.region-row__flag {
+  color: var(--warn);
+  font-size: 0.85em;
+  margin-right: 4px;
+}
+.region-row.needs-review { border-left: 2px solid var(--warn); }
+.region-box.needs-review { box-shadow: 0 0 0 1px var(--warn); }
+
+/* Sprint 10: the fixed 6-column row grid (id/class/area/ref/badge/metric)
+   has no room to breathe below ~560px - up to 251 rows per list use this
+   component, so it's worth a dedicated mobile layout rather than letting
+   it either overflow or truncate illegibly. Reflows into two lines: id +
+   class + badge on top (the "what is this, how urgent" facts), area/ref/
+   metric on the bottom (supporting detail) - purely a CSS reflow via
+   named grid areas, the DOM order/JS markup is unchanged, so the id
+   circle's repeated area name spans both rows automatically. */
+@media (max-width: 560px) {
+  .region-row {
+    grid-template-columns: 22px 1fr 1fr auto;
+    grid-template-areas:
+      "id class class badge"
+      "id area  ref    metric";
+    row-gap: 4px;
+    column-gap: 8px;
+  }
+  .region-row__id { grid-area: id; }
+  .region-row__class { grid-area: class; }
+  .region-row > .badge { grid-area: badge; justify-self: end; }
+  .region-row__area { grid-area: area; }
+  .region-row__ref { grid-area: ref; white-space: normal; }
+  .region-row__severity { grid-area: metric; justify-self: end; }
+}
+
+/* ---------- Building confidence dashboard (Sprint 3) ---------- */
+.inspect-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 14px 0;
+}
+.inspect-stat {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  text-align: center;
+}
+.inspect-stat--flag { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.inspect-stat__value {
+  display: block;
+  font-size: 1.4rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.inspect-stat--flag .inspect-stat__value { color: var(--warn); }
+.inspect-stat__label { display: block; font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 2px; }
+
+.inspect-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 4px 0 14px;
+  padding: 10px 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 0.82rem;
+}
+.inspect-controls__checkbox { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text-muted); }
+.inspect-controls__checkbox input { accent-color: var(--accent); cursor: pointer; }
+.inspect-controls__clear { margin-left: auto; }
+.inspect-controls__select { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.inspect-controls__select select {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+/* ---------- Priority dashboard (Sprint 4) ---------- */
+.priority-dashboard { margin: 20px 0 28px; }
+.priority-dashboard__header { margin-bottom: 12px; }
+.priority-dashboard__grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+}
+@media (max-width: 1100px) { .priority-dashboard__grid { grid-template-columns: repeat(3, 1fr); } }
+@media (max-width: 640px) { .priority-dashboard__grid { grid-template-columns: repeat(2, 1fr); } }
+.priority-tile {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 14px;
+  text-align: center;
+  box-shadow: var(--shadow);
+  /* Reset button-element defaults - some tiles are real <button>s so
+     they're keyboard/screen-reader operable as quick-jump controls. */
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  cursor: default;
+  transition: transform 150ms ease, border-color var(--transition), box-shadow 150ms ease;
+}
+.priority-tile--clickable { cursor: pointer; }
+.priority-tile--clickable:hover, .priority-tile--clickable:focus-visible {
+  transform: translateY(-2px);
+  border-color: var(--accent-strong);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+}
+.priority-tile--clickable:active { transform: translateY(0); }
+.priority-tile--clickable:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.priority-tile__value {
+  display: block;
+  font-size: 1.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--text);
+}
+.priority-tile__label { display: block; font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 6px; }
+.priority-tile--critical { border-color: color-mix(in srgb, var(--danger) 45%, var(--border)); }
+.priority-tile--critical .priority-tile__value { color: var(--danger); }
+.priority-tile--warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.priority-tile--warn .priority-tile__value { color: var(--warn); }
+.priority-tile--severe .priority-tile__value { color: var(--dmg-major-damage); }
+.priority-tile--info .priority-tile__value { color: var(--accent-strong); }
+
+/* ---------- Distribution (Sprint 11) ---------- */
+.distribution-panel { margin: 0 0 28px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px 20px; box-shadow: var(--shadow); }
+.distribution-panel__header { margin-bottom: 16px; }
+.distribution-panel__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+@media (max-width: 800px) { .distribution-panel__grid { grid-template-columns: 1fr; } }
+.distribution-item__label { margin: 0 0 8px; font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+
+.stacked-bar {
+  display: flex;
+  width: 100%;
+  height: 26px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+}
+.stacked-bar__segment {
+  height: 100%;
+  min-width: 3px;
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  transition: filter 120ms ease, flex-basis 400ms ease;
+}
+.stacked-bar__segment:hover, .stacked-bar__segment:focus-visible { filter: brightness(1.25); outline: none; }
+.stacked-bar__segment:focus-visible { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.7); }
+.stacked-bar__empty { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 0.72rem; color: var(--text-muted); }
+
+.distribution-item__legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
+.distribution-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 120ms ease;
+}
+.distribution-legend-item:hover, .distribution-legend-item:focus-visible { color: var(--text); outline: none; }
+.distribution-legend-item__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.distribution-legend-item__count { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
+
+/* ---------- Model Calibration (Sprint 7) ---------- */
+.calibration-panel { margin: 0 0 28px; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px 20px; box-shadow: var(--shadow); }
+.calibration-panel__header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.calibration-panel__subtitle { margin: 4px 0 0; font-size: 0.82rem; color: var(--text-muted); max-width: 62ch; }
+.calibration-panel__body { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 24px; align-items: center; }
+@media (max-width: 800px) { .calibration-panel__body { grid-template-columns: 1fr; } }
+
+.calibration-panel__stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.calibration-stat { background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 10px; text-align: center; transition: border-color var(--transition); }
+.calibration-stat__value { display: block; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); line-height: 1.1; }
+.calibration-stat__label { display: block; font-size: 0.66rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; margin-top: 5px; }
+.calibration-stat--good { border-color: color-mix(in srgb, var(--ok) 40%, var(--border)); }
+.calibration-stat--good .calibration-stat__value { color: var(--ok); }
+
+.calibration-panel__chart-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.calibration-chart { width: 100%; max-width: 340px; height: auto; }
+.calibration-chart__legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.72rem; color: var(--text-muted); }
+.calibration-chart__legend span { display: inline-flex; align-items: center; gap: 6px; }
+.calibration-chart__swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.calibration-chart__swatch--raw { background: var(--warn); }
+.calibration-chart__swatch--calibrated { background: var(--ok); }
+.calibration-chart__swatch--ideal { background: var(--text-muted); opacity: 0.6; }
+
+.calibration-panel__note { margin: 16px 0 0; padding-top: 14px; border-top: 1px dashed var(--border); font-size: 0.8rem; color: var(--text-muted); }
+.calibration-panel__note code { background: var(--bg-elevated); padding: 1px 5px; border-radius: 4px; font-size: 0.78em; }
+.calibration-chart__axis-label { font-size: 8px; fill: var(--text-muted); font-family: inherit; }
+.calibration-chart__axis-title { font-size: 8px; fill: var(--text-muted); font-family: inherit; text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* Priority badges - own attribute (not data-level/data-confidence): LOW
+   is calm, CRITICAL is urgent, a distinct 4-step escalation from either
+   existing color language. */
+.badge[data-priority="LOW"] { background: rgba(148, 163, 189, 0.15); color: var(--text-muted); }
+.badge[data-priority="MEDIUM"] { background: rgba(240, 210, 40, 0.18); color: #f0d228; }
+.badge[data-priority="HIGH"] { background: rgba(255, 140, 0, 0.18); color: #ffa733; }
+.badge[data-priority="CRITICAL"] { background: rgba(239, 68, 68, 0.22); color: #f87171; font-weight: 700; }
+
+/* Small confidence indicator dot, shown alongside the priority badge in
+   Buildings mode so confidence stays visible without a second badge. */
+.confidence-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+
+/* ---------- Zone drill-down (Sprint 4) ---------- */
+.zone-detail {
+  margin-top: 16px;
+  padding: 14px 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+.zone-detail__header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.zone-detail__header h4 { margin: 0; font-size: 0.95rem; color: var(--text); }
+.zone-row { cursor: pointer; }
+.zone-row:hover, .zone-row.active { border-color: var(--accent); }
+
+/* ---------- Operational Map (Sprint 5) ---------- */
+.operational-map-section { margin: 0 0 32px; }
+.operational-map__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.operational-map__header h2 { font-size: 1.35rem; }
+.operational-map__toggles { display: flex; gap: 14px; padding-top: 4px; }
+
+.operational-map__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+@media (max-width: 900px) { .operational-map__body { grid-template-columns: 1fr; } }
+
+.operational-map__viewport {
+  position: relative;
+  height: 560px;
+  background: #060a13;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow), inset 0 0 0 1px rgba(255, 255, 255, 0.03);
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+}
+.operational-map__viewport.grabbing { cursor: grabbing; }
+@media (max-width: 640px) { .operational-map__viewport { height: 420px; } }
+
+.operational-map__world {
+  position: absolute;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.operational-map__world img { width: 100%; height: 100%; display: block; pointer-events: none; user-select: none; }
+
+.map-zone-layer, .map-marker-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.map-zone-layer { pointer-events: none; }
+.map-zone-layer rect.map-zone-shape { pointer-events: all; cursor: pointer; transition: fill-opacity 120ms ease; }
+.map-zone-layer rect.map-zone-shape:hover, .map-zone-layer rect.map-zone-shape.active { fill-opacity: 0.28; stroke-width: 3; }
+.map-zone-layer text.map-zone-label { font-family: inherit; font-weight: 700; pointer-events: none; }
+
+.map-marker {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  border: 2px solid rgba(6, 10, 19, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+.map-marker:hover { transform: scale(1.35); z-index: 2; }
+.map-marker.active { transform: scale(1.5); box-shadow: 0 0 0 3px #fff, 0 0 8px rgba(0, 0, 0, 0.6); z-index: 3; }
+.map-marker.needs-review::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--warn);
+  border: 1.5px solid #060a13;
+}
+
+.map-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 4;
+}
+.map-controls__btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(18, 27, 46, 0.92);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  transition: background var(--transition), border-color var(--transition), transform 120ms ease;
+}
+.map-controls__btn:hover { background: var(--bg-card); border-color: var(--accent); transform: translateY(-1px); }
+.map-controls__btn:active { transform: translateY(0); }
+.map-controls__btn--reset { font-size: 0.85rem; }
+
+.map-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: rgba(18, 27, 46, 0.92);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  backdrop-filter: blur(4px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  flex-wrap: wrap;
+}
+.map-legend__title { text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; color: var(--text); }
+.map-legend__item { display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.map-legend__dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.map-legend__dot[data-priority="LOW"] { background: #9ca3af; }
+.map-legend__dot[data-priority="MEDIUM"] { background: #f0d228; }
+.map-legend__dot[data-priority="HIGH"] { background: #ffa733; }
+.map-legend__dot[data-priority="CRITICAL"] { background: #f87171; }
+
+.map-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0 20px;
+}
+
+.operational-map__filters { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.operational-map__filters .inspect-controls__select { width: 100%; justify-content: space-between; }
+.operational-map__filters .inspect-controls__select select { flex: 1; margin-left: 8px; }
+
+.map-selection { margin-top: 16px; }
+.map-selection__row { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; }
+.map-selection__row:last-child { border-bottom: none; }
+.map-selection__row span:first-child { color: var(--text-muted); }
+.map-selection__row span:last-child { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.map-selection__title { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.map-selection__title strong { font-size: 1.05rem; }
+.map-selection__gauge-row { padding: 6px 0; border-bottom: 1px solid var(--border); }
+.map-selection__gauge-row .map-selection__row { padding: 0 0 6px; border-bottom: none; }
+.map-selection__gauge { height: 5px; border-radius: 999px; background: var(--bg-elevated); overflow: hidden; }
+.map-selection__gauge-fill { height: 100%; border-radius: 999px; transition: width 400ms ease; }
+.map-selection__reasons { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.map-selection__reasons .badge { font-size: 0.68rem; }
 
 .viewer__tabs {
   display: flex;
@@ -333,6 +961,18 @@ input:focus-visible {
   display: inline-block;
   flex-shrink: 0;
 }
+/* Sprint 10: single source of truth for the damage/status palette - these
+   swatches previously duplicated the same hex values as raw inline
+   styles in index.html (and again as the --dmg-* tokens above); a
+   data-color attribute + these rules means the color exists in exactly
+   one place. */
+.legend-swatch[data-color="building"] { background: var(--dmg-building); }
+.legend-swatch[data-color="no-damage"] { background: var(--dmg-no-damage); }
+.legend-swatch[data-color="minor-damage"] { background: var(--dmg-minor-damage); }
+.legend-swatch[data-color="major-damage"] { background: var(--dmg-major-damage); }
+.legend-swatch[data-color="destroyed"] { background: var(--dmg-destroyed); }
+.legend-swatch[data-color="unchanged"] { background: var(--dmg-unchanged); }
+.legend-swatch[data-color="uncertain"] { background: var(--dmg-uncertain); }
 
 /* ---------- Summary cards ---------- */
 .summary { display: flex; flex-direction: column; gap: 16px; }
@@ -346,7 +986,9 @@ input:focus-visible {
 .card--muted { background: var(--bg-elevated); }
 .card--split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .card__title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); margin-bottom: 10px; }
+.card__title--flush { margin-bottom: 0; } /* used as a section/panel heading (badge inline alongside it) rather than a label above stacked content */
 .card__hint { font-size: 0.78rem; color: var(--text-muted); margin: 8px 0 0; }
+.card__hint--lead { margin-top: 0; margin-bottom: 10px; } /* precedes its content instead of following it */
 .card__big { font-size: 1.3rem; font-weight: 650; margin: 0; }
 .card__mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.78rem; color: var(--text-muted); word-break: break-all; margin: 0; }
 
@@ -378,12 +1020,24 @@ input:focus-visible {
 .bar-item__track { height: 7px; border-radius: 999px; background: var(--bg-elevated); overflow: hidden; }
 .bar-item__fill { height: 100%; border-radius: 999px; transition: width 500ms ease; }
 
-/* ---------- Change analysis ---------- */
-.change-section {
+/* ---------- Results page sections (Sprint 9) ---------- */
+/* .ops-section is the outer wrapper for every named anchor in the
+   section-nav (Overview/Explore/Model Output/Change Analysis/Severity/
+   Report) - it owns the top-border/spacing between sections uniformly,
+   so legacy .change-section (still used inside 3 of these for historical
+   reasons) must not also draw its own, or sections would get a doubled
+   border where the two nest. scroll-margin-top keeps an anchor jump from
+   landing underneath the sticky topbar + section-nav. */
+.ops-section { scroll-margin-top: 112px; }
+.ops-section + .ops-section {
   margin-top: 40px;
   padding-top: 32px;
   border-top: 1px solid var(--border);
 }
+.ops-section__header { margin-bottom: 20px; }
+.ops-section__title { margin: 0 0 4px; }
+
+/* ---------- Change analysis ---------- */
 .change-section__header { margin-bottom: 20px; }
 .change-section__header h2 { margin-bottom: 4px; }
 .change-section__footnote { margin-top: 4px; }
@@ -449,6 +1103,14 @@ input:focus-visible {
 .badge[data-level="NONE"],
 .badge[data-level="N/A"] { background: rgba(148, 163, 189, 0.15); color: var(--text-muted); }
 
+/* Confidence (Sprint 3) uses its own attribute, not data-level: HIGH
+   confidence is GOOD (green), the inverse of data-level="HIGH" above
+   (which means high change/severity - bad, orange) - reusing data-level's
+   values here would show orange for a trustworthy prediction. */
+.badge[data-confidence="HIGH"] { background: rgba(34, 139, 34, 0.18); color: #4ade80; }
+.badge[data-confidence="MEDIUM"] { background: rgba(240, 210, 40, 0.18); color: #f0d228; }
+.badge[data-confidence="LOW"] { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+
 .severity-score { margin: 6px 0 10px; font-size: 2.4rem; font-weight: 700; line-height: 1; }
 .severity-score__max { font-size: 1.1rem; color: var(--text-muted); font-weight: 500; }
 
@@ -462,3 +1124,46 @@ input:focus-visible {
 }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- API key modal (Sprint 12) ---------- */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 10, 19, 0.72);
+  backdrop-filter: blur(2px);
+  padding: 20px;
+  animation: fadeIn 150ms ease;
+}
+.modal {
+  width: 100%;
+  max-width: 420px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+  padding: 22px 24px;
+}
+.modal h3 { margin: 0 0 10px; }
+.modal__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 14px 0 4px;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.modal__field input {
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 12px;
+  font-size: 0.9rem;
+}
+.modal__field input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
+.modal__error { color: var(--danger); font-size: 0.8rem; margin: 6px 0 0; }
+.modal__actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }

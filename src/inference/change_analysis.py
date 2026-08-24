@@ -18,11 +18,29 @@ building area or of the whole image, never physical units):
   - "overall_change_level" is a simple, explicitly-labeled heuristic
     bucketing of affected_building_fraction, not a validated severity
     standard.
+
+Sprint 1 addition: alongside the whole-image aggregate above, "regions"
+breaks the same detected building area into discrete connected components
+(see inference/change_regions.py) so a change map can show individual,
+inspectable regions instead of only one flat percentage. Each region gets
+the same NONE/LOW/MODERATE/HIGH bucketing (via the same
+CHANGE_LEVEL_THRESHOLDS) applied to its own affected fraction, via the
+shared _bucket_change_level() helper below.
 """
 
 import numpy as np
 
+from inference.change_regions import extract_change_regions
+
 CHANGE_LEVEL_THRESHOLDS = {"LOW": 0.10, "MODERATE": 0.40}  # affected_building_fraction cutoffs
+
+
+def _bucket_change_level(affected_fraction: float) -> str:
+    if affected_fraction < CHANGE_LEVEL_THRESHOLDS["LOW"]:
+        return "LOW"
+    if affected_fraction < CHANGE_LEVEL_THRESHOLDS["MODERATE"]:
+        return "MODERATE"
+    return "HIGH"
 
 
 def compute_change_analysis(building_mask: np.ndarray, damage_mask: np.ndarray) -> dict:
@@ -62,6 +80,7 @@ def compute_change_analysis(building_mask: np.ndarray, damage_mask: np.ndarray) 
             "total_damage_pixels": total_damage_pixels,
             "total_damage_area_fraction": total_damage_pixels / total_pixels,
             "overall_change_level": "NONE",
+            "regions": [],
         }
 
     unchanged = int((building_bool & (damage_mask == 1)).sum())
@@ -76,12 +95,11 @@ def compute_change_analysis(building_mask: np.ndarray, damage_mask: np.ndarray) 
     unchanged_frac = unchanged / detected_building_pixels
     major_destroyed_frac = major_destroyed / detected_building_pixels
 
-    if affected_frac < CHANGE_LEVEL_THRESHOLDS["LOW"]:
-        level = "LOW"
-    elif affected_frac < CHANGE_LEVEL_THRESHOLDS["MODERATE"]:
-        level = "MODERATE"
-    else:
-        level = "HIGH"
+    level = _bucket_change_level(affected_frac)
+
+    regions = extract_change_regions(building_mask, damage_mask)
+    for region in regions:
+        region["change_level"] = _bucket_change_level(region["affected_fraction"])
 
     return {
         "available": True,
@@ -99,4 +117,5 @@ def compute_change_analysis(building_mask: np.ndarray, damage_mask: np.ndarray) 
         "total_damage_pixels": total_damage_pixels,
         "total_damage_area_fraction": total_damage_pixels / total_pixels,
         "overall_change_level": level,
+        "regions": regions,
     }

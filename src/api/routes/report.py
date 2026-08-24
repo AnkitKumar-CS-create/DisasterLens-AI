@@ -1,4 +1,4 @@
-"""PDF assessment report endpoint (Feature 3).
+"""PDF assessment report endpoint.
 
 Accepts the exact PredictResponse JSON the frontend already holds after a
 successful /api/v1/predict call - no new inference, no filesystem access,
@@ -9,17 +9,19 @@ this handler ever runs.
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 
+from api.auth import enforce_api_key
+from api.rate_limit import enforce_rate_limit
 from api.report import ReportGenerationError, generate_report_pdf
 from api.schemas import PredictResponse
 
-logger = logging.getLogger("disastervision.api")
+logger = logging.getLogger("terrashield.api")
 
 router = APIRouter(tags=["report"])
 
 
-@router.post("/report")
+@router.post("/report", dependencies=[Depends(enforce_api_key), Depends(enforce_rate_limit)])
 async def generate_report(data: PredictResponse) -> Response:
     try:
         pdf_bytes = generate_report_pdf(data)
@@ -29,7 +31,7 @@ async def generate_report(data: PredictResponse) -> Response:
         logger.exception("Report generation failed")
         raise HTTPException(status_code=500, detail="Report generation failed") from None
 
-    filename = "disastervision-assessment-report.pdf"
+    filename = "terrashield-assessment-report.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

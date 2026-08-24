@@ -1,4 +1,4 @@
-"""DisasterVision AI inference API + frontend.
+"""TerraShield AI inference API + frontend.
 
 Loads the trained Stage 1 (building localization) and Stage 2 (damage
 classification) checkpoints once at startup and serves the two-stage
@@ -28,26 +28,34 @@ from api.routes import health, inference, report
 from inference.pipeline import TwoStageInferencePipeline
 
 logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("disastervision.api")
+logger = logging.getLogger("terrashield.api")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info(f"Loading Stage 1 checkpoint: {settings.stage1_checkpoint}")
     logger.info(f"Loading Stage 2 checkpoint: {settings.stage2_checkpoint}")
-    app.state.pipeline = TwoStageInferencePipeline(
-        stage1_ckpt=settings.stage1_checkpoint,
-        stage2_ckpt=settings.stage2_checkpoint,
-        img_size=settings.img_size,
-        building_threshold=settings.default_building_threshold,
-    )
-    logger.info(f"Pipeline ready on device: {app.state.pipeline.device}")
+    try:
+        app.state.pipeline = TwoStageInferencePipeline(
+            stage1_ckpt=settings.stage1_checkpoint,
+            stage2_ckpt=settings.stage2_checkpoint,
+            img_size=settings.img_size,
+            building_threshold=settings.default_building_threshold,
+            calibration_report=settings.calibration_report,
+        )
+        logger.info(f"Pipeline ready on device: {app.state.pipeline.device}")
+    except Exception:
+        # A missing/corrupt checkpoint must not crash ASGI startup and take
+        # the whole process down - degrade to app.state.pipeline = None so
+        # /health can report "not_ready" (see api/routes/health.py) instead.
+        logger.exception("Failed to load inference pipeline - starting in not_ready state")
+        app.state.pipeline = None
     yield
     app.state.pipeline = None
 
 
 app = FastAPI(
-    title="DisasterVision AI API",
+    title="TerraShield AI API",
     description="Two-stage building localization + damage classification inference API.",
     version="0.1.0",
     lifespan=lifespan,
@@ -71,7 +79,7 @@ app.include_router(report.router, prefix="/api/v1")
 
 @app.get("/api/v1/info", tags=["health"])
 async def info():
-    return {"name": "DisasterVision AI API", "version": app.version, "docs": "/docs"}
+    return {"name": "TerraShield AI API", "version": app.version, "docs": "/docs"}
 
 
 if settings.frontend_dir.exists():

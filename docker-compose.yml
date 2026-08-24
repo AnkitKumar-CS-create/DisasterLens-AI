@@ -1,0 +1,25 @@
+# One-command deployment: `docker compose up --build`.
+#
+# Requires checkpoints/ (checkpoints/stage1/best.pt, checkpoints/stage2/
+# best.pt) to already exist on the host - trained weights are bring-your-
+# own, never baked into the image (see README "Dataset" / "Installation").
+# data/ is optional at serving time (only needed to re-run
+# calibrate_confidence.py or the training/audit scripts, not to serve
+# /api/v1/predict) and is left out of this default mount for that reason.
+services:
+  terrashield:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./checkpoints:/app/checkpoints:ro
+      # Mounting the whole directory (not just calibration_report.json)
+      # deliberately avoids Docker's bind-mount gotcha where mounting a
+      # single file that doesn't yet exist on the host silently creates an
+      # empty directory in the container instead - and lets a freshly
+      # regenerated calibration report take effect on container restart
+      # without rebuilding the image.
+      - ./docs:/app/docs:ro
+    environment:
+      - TERRASHIELD_RATE_LIMIT_PER_MINUTE=20
+    restart: unless-stopped

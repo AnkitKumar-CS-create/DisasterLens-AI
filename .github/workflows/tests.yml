@@ -1,0 +1,39 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Import sanity check
+        # Importing the FastAPI app must succeed without the trained
+        # checkpoints or the xBD dataset - neither is committed to this
+        # repo (see .gitignore / README "Installation": both are
+        # bring-your-own). This step alone catches import/syntax
+        # regressions even on a runner with neither asset available.
+        run: PYTHONPATH=src python -c "import api.main; print('api.main imported OK')"
+
+      - name: Run test suite
+        # Every test under tests/ is gated behind a real-sample-image
+        # check in tests/conftest.py and intentionally uses real trained
+        # checkpoints and a real xBD image pair - no mocks. On a hosted
+        # runner with neither data/raw/ nor checkpoints/ provisioned,
+        # pytest will report the suite as SKIPPED (not failed), which is
+        # expected and still verifies the suite collects and imports
+        # cleanly. Provisioning data/raw/ and checkpoints/ on a runner
+        # (e.g. a self-hosted one, or via a private cache/secret step)
+        # will make this step exercise all tests for real.
+        run: PYTHONPATH=src python -m pytest -v

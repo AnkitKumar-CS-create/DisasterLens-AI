@@ -3,15 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DisasterVision AI</title>
+  <title>TerraShield AI</title>
   <link rel="stylesheet" href="/static/css/style.css" />
 </head>
 <body>
+  <a class="skip-link" href="#mainContent">Skip to main content</a>
+
   <header class="topbar">
     <div class="topbar__inner">
       <div class="brand">
         <span class="brand__mark" aria-hidden="true">◈</span>
-        <span class="brand__name">DisasterVision AI</span>
+        <span class="brand__name">TerraShield AI</span>
       </div>
       <div class="topbar__status" id="apiStatus" aria-live="polite">
         <span class="status-dot" data-state="checking"></span>
@@ -20,14 +22,30 @@
     </div>
   </header>
 
-  <main class="app">
+  <!-- ============ SECTION NAV (Sprint 9) ============ -->
+  <!-- In-page jump-nav across the long Results view, so the analysis
+       reads as a navigable operations dashboard rather than one endless
+       scroll. Hidden until results exist; active-section highlighting is
+       handled in app.js via IntersectionObserver. -->
+  <nav class="section-nav" id="sectionNav" aria-label="Results sections" hidden>
+    <div class="section-nav__inner">
+      <a href="#overview" class="section-nav__link" data-target="overview">Overview</a>
+      <a href="#explore" class="section-nav__link" data-target="explore">Explore</a>
+      <a href="#layers" class="section-nav__link" data-target="layers">Model Output</a>
+      <a href="#changes" class="section-nav__link" data-target="changes">Change Analysis</a>
+      <a href="#severity" class="section-nav__link" data-target="severity">Severity</a>
+      <a href="#report" class="section-nav__link" data-target="report">Report</a>
+    </div>
+  </nav>
+
+  <main class="app" id="mainContent">
     <!-- ============ DASHBOARD ============ -->
     <section class="hero" id="dashboardView">
       <div class="hero__intro">
         <h1>Automated Building Damage Assessment</h1>
         <p>
           Upload a pre-disaster and post-disaster satellite image of the same location.
-          DisasterVision AI localizes buildings and classifies per-pixel damage severity
+          TerraShield AI localizes buildings and classifies per-pixel damage severity
           (no damage, minor, major, destroyed) using a two-stage deep learning pipeline.
         </p>
       </div>
@@ -67,6 +85,12 @@
           <output id="thresholdValue">0.50</output>
         </label>
 
+        <label class="threshold" for="minSamplesInput"
+               title="DBSCAN minPts: minimum neighboring buildings (counting itself) for a building to anchor a zone. 1 keeps every building zoned (the original behavior); raising it excludes sparse/isolated buildings as noise instead of always giving them their own zone.">
+          Zone density (min_samples)
+          <input type="number" id="minSamplesInput" min="1" max="50" step="1" value="1" inputmode="numeric" />
+        </label>
+
         <button class="btn btn--primary" id="analyzeBtn" type="button" disabled>
           Analyze Images
         </button>
@@ -82,8 +106,13 @@
     <!-- ============ LOADING ============ -->
     <section class="loading-state" id="loadingView" role="status" aria-live="polite" hidden>
       <div class="spinner" aria-hidden="true"></div>
-      <p>Running two-stage inference on Apple Silicon (MPS)…</p>
-      <p class="loading-state__sub">Stage 1: building localization → Stage 2: damage classification</p>
+      <p class="loading-state__title" id="loadingTitle">Running two-stage inference…</p>
+      <ol class="loading-state__stages" aria-hidden="true">
+        <li>Stage 1 — building localization</li>
+        <li>Stage 2 — damage classification</li>
+        <li>Spatial, priority &amp; severity analysis</li>
+      </ol>
+      <p class="loading-state__sub" id="loadingSub">Contacting the backend…</p>
     </section>
 
     <!-- ============ RESULTS ============ -->
@@ -96,6 +125,293 @@
         <button class="btn btn--ghost" id="newAnalysisBtn" type="button">Analyze Another Image</button>
       </div>
 
+      <!-- ============ OVERVIEW (Sprint 9: groups Sprint 4 Triage + Sprint 7 Calibration) ============ -->
+      <section class="ops-section" id="overview" aria-label="Overview">
+        <div class="ops-section__header">
+          <h2 class="ops-section__title">Overview</h2>
+          <p class="results__disclaimer">Triage summary and model reliability for this analysis.</p>
+        </div>
+        <!-- ============ PRIORITY DASHBOARD (Sprint 4) ============ -->
+        <div class="priority-dashboard" id="priorityDashboard" hidden>
+        <div class="priority-dashboard__header">
+          <h3 class="card__title card__title--flush">Triage Overview <span class="badge badge--muted-label">Model-derived, not an official priority determination</span></h3>
+        </div>
+        <div class="priority-dashboard__grid">
+          <div class="priority-tile">
+            <span class="priority-tile__value" id="dashTotalBuildings">—</span>
+            <span class="priority-tile__label">Total Buildings</span>
+          </div>
+          <button type="button" class="priority-tile priority-tile--critical priority-tile--clickable" id="dashCriticalHighTile" title="Jump to Buildings, sorted by priority">
+            <span class="priority-tile__value" id="dashCriticalHigh">—</span>
+            <span class="priority-tile__label">Critical / High Priority</span>
+          </button>
+          <button type="button" class="priority-tile priority-tile--info priority-tile--clickable" id="dashZoneCountTile" title="Jump to Zones">
+            <span class="priority-tile__value" id="dashZoneCount">—</span>
+            <span class="priority-tile__label">Affected Zones</span>
+          </button>
+          <button type="button" class="priority-tile priority-tile--warn priority-tile--clickable" id="dashReviewCountTile" title="Jump to Buildings needing review">
+            <span class="priority-tile__value" id="dashReviewCount">—</span>
+            <span class="priority-tile__label">Need Review</span>
+          </button>
+          <div class="priority-tile">
+            <span class="priority-tile__value" id="dashAvgConfidence">—</span>
+            <span class="priority-tile__label">Avg. Confidence</span>
+          </div>
+          <button type="button" class="priority-tile priority-tile--severe priority-tile--clickable" id="dashSevereCountTile" title="Jump to Buildings, sorted by severity">
+            <span class="priority-tile__value" id="dashSevereCount">—</span>
+            <span class="priority-tile__label">Severe Damage</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ============ DISTRIBUTION (Sprint 11) ============ -->
+      <!-- At-a-glance full spread across every building in this analysis -
+           the KPI tiles above deliberately show only specific slices
+           (critical/high count, severe count); these stacked bars show
+           the whole picture in one comparative view, from the same
+           building_assessment.buildings data. Each segment is a real
+           filter shortcut into the Buildings list below (Explore), not
+           just decoration. -->
+      <div class="distribution-panel" id="distributionPanel" hidden>
+        <div class="distribution-panel__header">
+          <h3 class="card__title card__title--flush">Distribution <span class="badge badge--muted-label">Click a segment to filter Buildings</span></h3>
+        </div>
+        <div class="distribution-panel__grid">
+          <div class="distribution-item">
+            <p class="distribution-item__label">Priority</p>
+            <div class="stacked-bar" id="priorityDistBar" role="img"></div>
+            <div class="distribution-item__legend" id="priorityDistLegend"></div>
+          </div>
+          <div class="distribution-item">
+            <p class="distribution-item__label">Confidence</p>
+            <div class="stacked-bar" id="confidenceDistBar" role="img"></div>
+            <div class="distribution-item__legend" id="confidenceDistLegend"></div>
+          </div>
+          <div class="distribution-item">
+            <p class="distribution-item__label">Damage Class</p>
+            <div class="stacked-bar" id="damageDistBar" role="img"></div>
+            <div class="distribution-item__legend" id="damageDistLegend"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ============ MODEL CALIBRATION (Sprint 7) ============ -->
+      <section class="calibration-panel" id="calibrationPanel" hidden aria-label="Model calibration">
+        <div class="calibration-panel__header">
+          <div>
+            <h3 class="card__title card__title--flush">Model Calibration <span class="badge badge--muted-label">Measured on the real validation split</span></h3>
+            <p class="calibration-panel__subtitle" id="calibrationSubtitle">Confidence values above are a relative ranking signal, not a calibrated probability.</p>
+          </div>
+        </div>
+
+        <div class="calibration-panel__body">
+          <div class="calibration-panel__stats">
+            <div class="calibration-stat">
+              <span class="calibration-stat__value" id="calTemperature">—</span>
+              <span class="calibration-stat__label">Temperature (T)</span>
+            </div>
+            <div class="calibration-stat">
+              <span class="calibration-stat__value" id="calEceRaw">—</span>
+              <span class="calibration-stat__label">ECE · raw</span>
+            </div>
+            <div class="calibration-stat calibration-stat--good">
+              <span class="calibration-stat__value" id="calEceCalibrated">—</span>
+              <span class="calibration-stat__label">ECE · calibrated</span>
+            </div>
+            <div class="calibration-stat">
+              <span class="calibration-stat__value" id="calValPixels">—</span>
+              <span class="calibration-stat__label">Val. pixels measured</span>
+            </div>
+          </div>
+
+          <div class="calibration-panel__chart-wrap">
+            <svg class="calibration-chart" id="calibrationChart" viewBox="0 0 320 240" role="img" aria-label="Reliability diagram: measured accuracy vs confidence, raw and calibrated, against the perfect-calibration diagonal"></svg>
+            <div class="calibration-chart__legend">
+              <span><i class="calibration-chart__swatch calibration-chart__swatch--raw"></i>Raw confidence</span>
+              <span><i class="calibration-chart__swatch calibration-chart__swatch--calibrated"></i>Calibrated confidence</span>
+              <span><i class="calibration-chart__swatch calibration-chart__swatch--ideal"></i>Perfect calibration</span>
+            </div>
+          </div>
+        </div>
+
+        <p class="calibration-panel__note" id="calibrationUnavailableNote" hidden>
+          No calibration report found for the loaded checkpoint - confidence values are uncalibrated (temperature = 1.0). Run <code>src/inference/calibrate_confidence.py</code> to generate one.
+        </p>
+        </section>
+      </section>
+
+      <!-- ============ EXPLORE (Sprint 9: merges Sprint 5 Operational Map with the
+           Sprint 1-4 Regions/Buildings/Zones Inspect panel, previously a separate
+           section far down the page under Change Analysis - same shared selection
+           state either way (data-item-type/id), now presented as one investigation
+           surface instead of two disconnected features.) ============ -->
+      <section class="ops-section" id="explore" aria-label="Explore buildings and zones">
+        <div class="ops-section__header">
+          <h2 class="ops-section__title">Explore</h2>
+          <p class="results__disclaimer">Map and list views of the same buildings and zones — select in either one to highlight it everywhere.</p>
+        </div>
+
+        <!-- ============ OPERATIONAL MAP (Sprint 5) ============ -->
+        <section class="operational-map-section" id="operationalMapSection" hidden aria-label="Operational map">
+        <div class="operational-map__header">
+          <div>
+            <h3 class="card__title card__title--flush">Map</h3>
+            <p class="results__disclaimer">Image-space building/zone positions, plotted on the analyzed image — not real-world geographic coordinates (see README).</p>
+          </div>
+          <div class="operational-map__toggles">
+            <label class="inspect-controls__checkbox">
+              <input type="checkbox" id="mapShowZones" checked />
+              Zone outlines
+            </label>
+          </div>
+        </div>
+
+        <div class="operational-map__body">
+          <div class="operational-map__main">
+            <div class="operational-map__viewport" id="mapViewport">
+              <div class="operational-map__world" id="mapWorld">
+                <img id="mapBaseImage" alt="Post-disaster image with building and zone markers" draggable="false" />
+                <svg id="mapZoneLayer" class="map-zone-layer" aria-hidden="true"></svg>
+                <div id="mapMarkerLayer" class="map-marker-layer"></div>
+              </div>
+              <div class="map-controls" role="group" aria-label="Map zoom controls">
+                <button type="button" class="map-controls__btn" id="mapZoomIn" aria-label="Zoom in">+</button>
+                <button type="button" class="map-controls__btn" id="mapZoomOut" aria-label="Zoom out">−</button>
+                <button type="button" class="map-controls__btn map-controls__btn--reset" id="mapResetView" aria-label="Reset view">⤾</button>
+              </div>
+              <div class="map-legend" id="mapLegend">
+                <span class="map-legend__title">Priority</span>
+                <span class="map-legend__item"><span class="map-legend__dot" data-priority="CRITICAL"></span>Critical</span>
+                <span class="map-legend__item"><span class="map-legend__dot" data-priority="HIGH"></span>High</span>
+                <span class="map-legend__item"><span class="map-legend__dot" data-priority="MEDIUM"></span>Medium</span>
+                <span class="map-legend__item"><span class="map-legend__dot" data-priority="LOW"></span>Low</span>
+              </div>
+              <p class="card__hint map-empty" id="mapEmpty" hidden>No buildings to place on the map for this pair.</p>
+            </div>
+            <p class="card__hint">Scroll to zoom, drag to pan. Click a building or zone to inspect it below.</p>
+          </div>
+
+          <aside class="operational-map__panel">
+            <div class="card">
+              <h3 class="card__title">Map Filters</h3>
+              <div class="operational-map__filters">
+                <label class="inspect-controls__checkbox">
+                  <input type="checkbox" id="mapReviewOnlyFilter" />
+                  Needs review only
+                </label>
+                <label class="inspect-controls__select">
+                  Priority
+                  <select id="mapPriorityFilter">
+                    <option value="all">All</option>
+                    <option value="CRITICAL">Critical</option>
+                    <option value="HIGH">High</option>
+                    <option value="MEDIUM">Medium</option>
+                    <option value="LOW">Low</option>
+                  </select>
+                </label>
+                <label class="inspect-controls__select">
+                  Damage
+                  <select id="mapSeverityFilter">
+                    <option value="all">All</option>
+                    <option value="destroyed">Destroyed</option>
+                    <option value="major-damage">Major</option>
+                    <option value="minor-damage">Minor</option>
+                    <option value="no-damage">No damage</option>
+                    <option value="background">Unclassified</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="card map-selection" id="mapSelectionCard">
+              <h3 class="card__title">Selection</h3>
+              <p class="card__hint" id="mapSelectionEmpty">Click a building or zone marker to inspect it here.</p>
+              <div id="mapSelectionContent" hidden></div>
+            </div>
+          </aside>
+        </div>
+        </section>
+
+        <!-- ============ INSPECT (Sprint 1-4, relocated Sprint 9 to sit
+             directly with the map it drives) ============ -->
+        <div class="change-regions" id="changeRegionsSection">
+          <div class="change-regions__header">
+            <h3 class="card__title card__title--flush">List <span class="badge badge--muted-label">Connected-component approximation</span></h3>
+            <div class="inspect-toggle" role="tablist" aria-label="Inspect by">
+              <button type="button" class="inspect-toggle__btn" data-mode="regions" role="tab" aria-selected="true">Regions</button>
+              <button type="button" class="inspect-toggle__btn" data-mode="buildings" role="tab" aria-selected="false">Buildings</button>
+              <button type="button" class="inspect-toggle__btn" data-mode="zones" role="tab" aria-selected="false">Zones</button>
+            </div>
+          </div>
+          <p class="card__hint" id="inspectModeHint">Each region is a discrete connected component of the detected building area.</p>
+
+          <div class="inspect-controls" id="inspectControls" hidden>
+            <label class="inspect-controls__checkbox">
+              <input type="checkbox" id="reviewOnlyFilter" />
+              Needs review only
+            </label>
+            <label class="inspect-controls__select">
+              Priority
+              <select id="priorityFilter">
+                <option value="all">All</option>
+                <option value="CRITICAL">Critical</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+              </select>
+            </label>
+            <label class="inspect-controls__select">
+              Damage
+              <select id="severityFilter">
+                <option value="all">All</option>
+                <option value="destroyed">Destroyed</option>
+                <option value="major-damage">Major</option>
+                <option value="minor-damage">Minor</option>
+                <option value="no-damage">No damage</option>
+                <option value="background">Unclassified</option>
+              </select>
+            </label>
+            <label class="inspect-controls__select">
+              Confidence
+              <select id="confidenceFilter">
+                <option value="all">All</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+              </select>
+            </label>
+            <label class="inspect-controls__select">
+              Sort by
+              <select id="buildingSort">
+                <option value="priority">Priority (highest first)</option>
+                <option value="area">Area</option>
+                <option value="confidence">Confidence (low first)</option>
+                <option value="severity">Severity</option>
+              </select>
+            </label>
+            <button type="button" class="btn btn--ghost btn--sm inspect-controls__clear" id="clearFiltersBtn" hidden>Clear filters</button>
+          </div>
+
+          <p class="card__hint" id="changeRegionsEmpty" hidden>Nothing was large enough to report separately for this pair.</p>
+          <p class="card__hint" id="changeRegionsFilteredEmpty" hidden>No buildings match the current filters.</p>
+          <div class="region-list" id="changeRegionsList" role="list"></div>
+
+          <div class="zone-detail" id="zoneDetailPanel" hidden>
+            <div class="zone-detail__header">
+              <h4 id="zoneDetailTitle">Zone</h4>
+              <button type="button" class="btn btn--ghost btn--sm" id="zoneDetailClose">Close</button>
+            </div>
+            <p class="card__hint">Buildings belonging to this zone:</p>
+            <div class="region-list" id="zoneDetailList" role="list"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="ops-section" id="layers" aria-label="Model output layers">
+        <div class="ops-section__header">
+          <h2 class="ops-section__title">Model Output</h2>
+          <p class="results__disclaimer">Raw prediction layers from the two-stage pipeline for this image pair.</p>
+        </div>
       <div class="results__layout">
         <div class="viewer">
           <div class="viewer__frame">
@@ -108,11 +424,11 @@
             <button class="tab" data-view="combined_overlay" role="tab" aria-selected="false">Combined</button>
           </div>
           <div class="viewer__legend">
-            <span class="legend-item"><span class="legend-swatch" style="background:#1e64f0"></span>Building</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#228b22"></span>No Damage</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#f0d228"></span>Minor Damage</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#ff8c00"></span>Major Damage</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#dc1414"></span>Destroyed</span>
+            <span class="legend-item"><span class="legend-swatch" data-color="building"></span>Building</span>
+            <span class="legend-item"><span class="legend-swatch" data-color="no-damage"></span>No Damage</span>
+            <span class="legend-item"><span class="legend-swatch" data-color="minor-damage"></span>Minor Damage</span>
+            <span class="legend-item"><span class="legend-swatch" data-color="major-damage"></span>Major Damage</span>
+            <span class="legend-item"><span class="legend-swatch" data-color="destroyed"></span>Destroyed</span>
           </div>
         </div>
 
@@ -136,7 +452,7 @@
 
           <div class="card">
             <h3 class="card__title">Damage Class Breakdown</h3>
-            <p class="card__hint" style="margin:0 0 10px">Share of image area per class</p>
+            <p class="card__hint card__hint--lead">Share of image area per class</p>
             <div id="damageBars" class="bar-list"></div>
           </div>
 
@@ -157,8 +473,10 @@
           </div>
         </aside>
       </div>
+      </section>
 
       <!-- ============ CHANGE ANALYSIS ============ -->
+      <section class="ops-section" id="changes" aria-label="Before vs after change analysis">
       <div class="change-section">
         <div class="change-section__header">
           <h2>Before vs After Change Analysis</h2>
@@ -185,15 +503,16 @@
             <div class="viewer">
               <div class="viewer__frame">
                 <img id="changeMapImage" alt="Change map: buildings tinted by unchanged/damage status" />
+                <div class="region-overlay" id="changeRegionsOverlay" hidden></div>
               </div>
               <div class="viewer__legend">
-                <span class="legend-item"><span class="legend-swatch" style="background:#14b8a6"></span>Unchanged</span>
-                <span class="legend-item"><span class="legend-swatch" style="background:#f0d228"></span>Minor</span>
-                <span class="legend-item"><span class="legend-swatch" style="background:#ff8c00"></span>Major</span>
-                <span class="legend-item"><span class="legend-swatch" style="background:#dc1414"></span>Destroyed</span>
-                <span class="legend-item"><span class="legend-swatch" style="background:#9ca3af"></span>Uncertain</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="unchanged"></span>Unchanged</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="minor-damage"></span>Minor</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="major-damage"></span>Major</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="destroyed"></span>Destroyed</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="uncertain"></span>Uncertain</span>
               </div>
-              <p class="card__hint">Building area outside the detected footprint is dimmed for context.</p>
+              <p class="card__hint">Building area outside the detected footprint is dimmed for context. Numbered boxes are <span id="inspectHintLabel">change regions</span> — click one to highlight it, or browse the full list in <a href="#explore" class="inline-link">Explore</a> above.</p>
             </div>
 
             <aside class="summary">
@@ -234,8 +553,10 @@
           </div>
         </div>
       </div>
+      </section>
 
       <!-- ============ SEVERITY ASSESSMENT ============ -->
+      <section class="ops-section" id="severity" aria-label="Disaster severity assessment">
       <div class="change-section">
         <div class="change-section__header">
           <h2>Disaster Severity Assessment</h2>
@@ -255,10 +576,10 @@
                 <img id="severityMapImage" alt="Severity map: buildings colored by predicted damage class" />
               </div>
               <div class="viewer__legend">
-                <span class="legend-item"><span class="legend-swatch" style="background:#228b22"></span>No Damage</span>
-                <span class="legend-item"><span class="legend-swatch" style="background:#f0d228"></span>Minor Damage</span>
-                <span class="legend-item"><span class="legend-swatch" style="background:#ff8c00"></span>Major Damage</span>
-                <span class="legend-item"><span class="legend-swatch" style="background:#dc1414"></span>Destroyed</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="no-damage"></span>No Damage</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="minor-damage"></span>Minor Damage</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="major-damage"></span>Major Damage</span>
+                <span class="legend-item"><span class="legend-swatch" data-color="destroyed"></span>Destroyed</span>
               </div>
               <p class="card__hint">Same visualization as the Damage Segmentation tab above.</p>
             </div>
@@ -306,8 +627,10 @@
           </div>
         </div>
       </div>
+      </section>
 
       <!-- ============ REPORT GENERATION ============ -->
+      <section class="ops-section" id="report" aria-label="Assessment report">
       <div class="change-section report-section">
         <div class="change-section__header">
           <h2>Assessment Report</h2>
@@ -320,12 +643,34 @@
           <button class="error-banner__dismiss" id="reportDismissError" type="button" aria-label="Dismiss error">✕</button>
         </div>
       </div>
+      </section>
     </section>
   </main>
 
   <footer class="footer">
-    <p>DisasterVision AI — research prototype. Predictions are model estimates, not verified damage reports.</p>
+    <p>TerraShield AI — research prototype. Predictions are model estimates, not verified damage reports.</p>
   </footer>
+
+  <!-- ============ API KEY MODAL (Sprint 12) ============ -->
+  <!-- Shown only if the server has TERRASHIELD_API_KEY configured (disabled/no-op
+       by default - see api/auth.py) and a request comes back 401. Not
+       part of the normal flow for the vast majority of local/dev
+       deployments, which have no key configured at all. -->
+  <div class="modal-overlay" id="apiKeyModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="apiKeyModalTitle">
+      <h3 id="apiKeyModalTitle">API Key Required</h3>
+      <p class="card__hint card__hint--lead">This server requires an API key to run analysis. It's kept only in this browser tab's session storage and sent solely to this server as an <code>X-API-Key</code> header — never stored anywhere else.</p>
+      <label class="modal__field">
+        API key
+        <input type="password" id="apiKeyInput" autocomplete="off" spellcheck="false" />
+      </label>
+      <p class="modal__error" id="apiKeyModalError" hidden></p>
+      <div class="modal__actions">
+        <button type="button" class="btn btn--ghost btn--sm" id="apiKeyCancelBtn">Cancel</button>
+        <button type="button" class="btn btn--primary btn--sm" id="apiKeySubmitBtn">Save &amp; Retry</button>
+      </div>
+    </div>
+  </div>
 
   <script src="/static/js/config.js"></script>
   <script src="/static/js/app.js"></script>

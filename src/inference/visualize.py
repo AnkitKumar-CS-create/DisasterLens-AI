@@ -5,6 +5,7 @@ the FastAPI backend (api/service.py) so overlay rendering logic exists in
 exactly one place.
 """
 
+import cv2
 import numpy as np
 
 DAMAGE_CLASS_COLORS = {
@@ -91,3 +92,39 @@ def make_change_map(
     tint(building_bool & (damage_mask == 0), CHANGE_MAP_COLORS["unclassified"])
 
     return out.clip(0, 255).astype(np.uint8)
+
+
+def draw_region_outlines(base_arr: np.ndarray, regions: list[dict]) -> np.ndarray:
+    """Draw a labeled bounding-box outline for each change region (Sprint 1,
+    see inference/change_regions.py) onto base_arr - typically the array
+    already produced by make_change_map(), so the result carries both the
+    per-pixel tint and discrete, numbered region boundaries.
+
+    Pure OpenCV drawing, no new model inference. Each region's outline
+    color matches CHANGE_MAP_COLORS for its status (teal=unchanged,
+    yellow/orange/red=affected severity, gray=unclassified), consistent
+    with the existing change-map legend.
+    """
+    out = base_arr.copy()
+    status_color = {
+        "unchanged": CHANGE_MAP_COLORS["unchanged"],
+        "unclassified": CHANGE_MAP_COLORS["unclassified"],
+    }
+    dominant_class_to_index = {"no-damage": 1, "minor-damage": 2, "major-damage": 3, "destroyed": 4}
+
+    for region in regions:
+        x, y, w, h = region["bbox"]
+        if region["status"] == "affected":
+            color = CHANGE_MAP_COLORS[dominant_class_to_index[region["dominant_class"]]]
+        else:
+            color = status_color[region["status"]]
+        cv2.rectangle(out, (x, y), (x + w, y + h), color, thickness=2)
+        label = str(region["region_id"])
+        (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+        label_y = max(th + 4, y - 4)
+        cv2.rectangle(out, (x, label_y - th - 4), (x + tw + 6, label_y + 2), color, thickness=-1)
+        cv2.putText(
+            out, label, (x + 3, label_y - 2), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (10, 10, 10), 1, cv2.LINE_AA
+        )
+
+    return out

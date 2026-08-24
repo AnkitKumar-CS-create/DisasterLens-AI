@@ -1,9 +1,14 @@
 # Model Architecture — Two-Stage xBD Damage Assessment
 
-This finalizes the task formulation chosen earlier (Task E — semantic
-segmentation localization + damage classification, post-processed into
-per-building instances later). Two independently-trainable stages, sharing
-one data pipeline.
+> **Historical design-rationale document.** This finalizes the task
+> formulation chosen earlier (Task E — semantic segmentation localization +
+> damage classification, post-processed into per-building instances later)
+> and records *why* the architectural choices below were made. Both stages
+> have since been fully trained; for final metrics, checkpoints, and current
+> status see README.md's "The two-stage ML system" section — this document
+> is not a live status page.
+
+Two independently-trainable stages, sharing one data pipeline.
 
 ## Stage 1 — Building footprint localization
 
@@ -42,11 +47,11 @@ Matches the established xView2 baseline decomposition: localization is a
 simpler, better-behaved training problem (binary, less severe imbalance)
 and gets a clean signal from pre-disaster imagery alone; damage
 classification is harder and benefits from initializing on a network
-that already understands "where buildings are" from stage 1 (in a later
-iteration, stage 1's encoder weights can seed stage 2's encoder — not
-done in this smoke-test pass, deferred until stage 1 is actually
-trained). Splitting the stages also means each one is independently
-debuggable — exactly what today's smoke test targets.
+that already understands "where buildings are" from stage 1 — stage 2's
+encoder is in fact seeded from stage 1's trained weights rather than plain
+ImageNet (see `src/training/train_stage2.py`), once stage 1 had actually
+been trained. Splitting the stages also means each one is independently
+debuggable.
 
 ## Class imbalance handling
 
@@ -72,10 +77,14 @@ hundreds, which tends to destabilize CE training; the Dice term already
 contributes independent pressure against the imbalance, so the CE
 weighting only needs to be dampened, not extreme.
 
-## What today's smoke test does and does not cover
+## Status
 
-Verifies the data pipeline and both models run correctly end-to-end
-(shapes, valid label values, finite loss, finite gradients) on the MPS
-device, at a reduced resolution (256×256) for speed. Does **not** train
-to convergence, tune hyperparameters, or validate learned quality —
-that's the next stage.
+Both stages have completed real training runs (not just the smoke test this
+document originally described): Stage 1 ran 12 epochs, Stage 2 ran 8, both
+at 256×256 on MPS. Final validation metrics, per-class results, and the
+trained checkpoints they produced are reported in README.md's "The
+two-stage ML system" section and in `runs/stage1_run2/training_log.json` /
+`runs/stage2_run2/training_log.json` (full per-epoch history and confusion
+matrices). The rationale above (architecture choices, loss design, class
+imbalance handling) remains accurate and is unchanged by training having
+completed.

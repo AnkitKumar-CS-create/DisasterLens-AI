@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, UnidentifiedImageError
 
 from api.schemas import (
+    BuildingAssessment,
     BuildingResult,
     ChangeAnalysis,
     DamageClassResult,
@@ -22,13 +23,32 @@ from api.schemas import (
     PredictResponse,
     SeverityAssessment,
     Visualizations,
+    ZoneAssessment,
 )
+from inference.building_extraction import extract_buildings
 from inference.change_analysis import compute_change_analysis
+from inference.clustering import DEFAULT_CLUSTER_DISTANCE_PX, DEFAULT_MIN_SAMPLES, cluster_buildings_into_zones
 from inference.pipeline import DAMAGE_CLASS_NAMES, TwoStageInferencePipeline
+from inference.priority import attach_priority_to_buildings
 from inference.severity import SEVERITY_LEVEL_THRESHOLDS, compute_severity
-from inference.visualize import make_building_overlay, make_change_map, make_damage_overlay
+from inference.uncertainty import (
+    AMBIGUOUS_MARGIN_THRESHOLD,
+    CONFIDENCE_LEVEL_THRESHOLDS,
+    SEVERE_DAMAGE_CLASSES,
+    attach_confidence_to_buildings,
+    compute_calibrated_max_prob,
+    compute_pixel_uncertainty,
+    resize_pixel_uncertainty,
+)
+from inference.visualize import (
+    draw_region_outlines,
+    make_building_overlay,
+    make_change_map,
+    make_damage_overlay,
+)
+from inference.zone_priority import DENSITY_BONUS, DENSITY_BONUS_PERCENTILE, apply_zone_density_bonus
 
-logger = logging.getLogger("disastervision.api")
+logger = logging.getLogger("terrashield.api")
 
 
 class InvalidImageError(ValueError):
@@ -55,6 +75,8 @@ def run_inference(
     pre_bytes: bytes,
     post_bytes: bytes,
     building_threshold: float,
+    cluster_distance_px: float = DEFAULT_CLUSTER_DISTANCE_PX,
+    min_samples: int = DEFAULT_MIN_SAMPLES,
 ) -> PredictResponse:
     pre_arr = _decode_image(pre_bytes, "pre_image")
     post_arr = _decode_image(post_bytes, "post_image")
@@ -105,8 +127,8 @@ def run_inference(
     damage_ov = make_damage_overlay(post_arr, damage_mask)
     combined_ov = make_damage_overlay(building_ov, damage_mask)
 
-    # Change analysis (Feature 1) is derived entirely from building_mask +
-    # damage_mask, already computed above for the existing stats/overlays.
+    # Change analysis is derived entirely from building_mask + damage_mask,
+    # already computed above for the existing stats/overlays.
     # Failures here must never break the rest of the response - the four
     # existing visualizations and all other stats are independent of this.
     try:
@@ -129,19 +151,37 @@ def run_inference(
             "total_damage_pixels": 0,
             "total_damage_area_fraction": 0.0,
             "overall_change_level": "NONE",
+            "regions": [],
         }
 
+    change_map_arr = None
     change_map_b64 = None
     if change_stats["available"]:
         try:
-            change_map_b64 = _encode_png_b64(make_change_map(post_arr, building_mask, damage_mask))
+            change_map_arr = make_change_map(post_arr, building_mask, damage_mask)
+            change_map_b64 = _encode_png_b64(change_map_arr)
         except Exception:
             logger.exception("Change map rendering failed")
+            change_map_arr = None
             change_map_b64 = None
 
-    # Severity assessment (Feature 2) - same resilience contract as change
-    # analysis above: a failure here degrades only this one field, never
-    # the rest of the response.
+    # Change region overlay (Sprint 1) - drawn on top of the same change_map
+    # array (not re-rendered from scratch), so it degrades independently:
+    # a failure here loses only this one visualization, never change_map
+    # or the underlying region statistics already in change_stats.
+    change_regions_overlay_b64 = None
+    if change_map_arr is not None and change_stats.get("regions"):
+        try:
+            change_regions_overlay_b64 = _encode_png_b64(
+                draw_region_outlines(change_map_arr, change_stats["regions"])
+            )
+        except Exception:
+            logger.exception("Change region overlay rendering failed")
+            change_regions_overlay_b64 = None
+
+    # Severity assessment - same resilience contract as change analysis
+    # above: a failure here degrades only this one field, never the rest
+    # of the response.
     try:
         severity_stats = compute_severity(building_mask, damage_mask)
     except Exception:
@@ -155,6 +195,101 @@ def run_inference(
             "classified_building_pixels": 0,
             "weights": {"no-damage": 0, "minor-damage": 25, "major-damage": 65, "destroyed": 100},
             "level_thresholds": dict(SEVERITY_LEVEL_THRESHOLDS),
+        }
+
+    # Building-level assessment (Sprint 2) + confidence/review (Sprint 3) -
+    # derived from the same building_mask/damage_mask/damage_logits_256 as
+    # everything above, no new model inference (damage_logits_256 was
+    # already computed for the argmax that produced damage_mask - see
+    # inference/pipeline.py). Unlike change_stats/severity_stats,
+    # available=False here means the computation itself raised - a
+    # legitimate zero-building result is still available=True with an
+    # empty list (see api/schemas.BuildingAssessment).
+    # Sprint 7: temperature-scaled confidence, from the calibration report
+    # TwoStageInferencePipeline loaded once at startup (see pipeline.py /
+    # calibrate_confidence.py) - degrades to None (attach_confidence_to_
+    # buildings then sets calibrated_confidence == raw confidence) if no
+    # report was found, never raises.
+    calibration = pipeline.stage2_calibration
+    calibrated_max_prob = None
+    if calibration["available"]:
+        calibrated_max_prob = resize_pixel_uncertainty(
+            {"m": compute_calibrated_max_prob(logits, calibration["temperature"])}, h, w
+        )["m"]
+
+    try:
+        buildings = extract_buildings(building_mask, damage_mask)
+        pixel_uncertainty = resize_pixel_uncertainty(compute_pixel_uncertainty(logits), h, w)
+        buildings = attach_confidence_to_buildings(buildings, pixel_uncertainty, calibrated_max_prob)
+        buildings = attach_priority_to_buildings(buildings)
+        building_stats = {
+            "available": True,
+            "message": None,
+            "buildings": buildings,
+            "building_count": len(buildings),
+            "review_required_count": sum(1 for b in buildings if b["review_required"]),
+            "confidence_thresholds": dict(CONFIDENCE_LEVEL_THRESHOLDS),
+            "ambiguous_margin_threshold": AMBIGUOUS_MARGIN_THRESHOLD,
+            "severe_damage_classes": sorted(SEVERE_DAMAGE_CLASSES),
+            "calibration_available": calibration["available"],
+            "calibration_temperature": calibration["temperature"],
+        }
+    except Exception:
+        logger.exception("Building extraction / confidence / priority assessment failed")
+        buildings = []
+        building_stats = {
+            "available": False,
+            "message": "Building-level assessment could not be computed for this pair.",
+            "buildings": [],
+            "building_count": 0,
+            "review_required_count": 0,
+            "confidence_thresholds": dict(CONFIDENCE_LEVEL_THRESHOLDS),
+            "ambiguous_margin_threshold": AMBIGUOUS_MARGIN_THRESHOLD,
+            "severe_damage_classes": sorted(SEVERE_DAMAGE_CLASSES),
+            "calibration_available": calibration["available"],
+            "calibration_temperature": calibration["temperature"],
+        }
+
+    # Spatial clustering into affected zones (Sprint 4) - derived entirely
+    # from the `buildings` list above (bbox geometry + priority fields
+    # already attached), no new model inference. Independent try/except
+    # from building_stats above so a clustering failure never loses the
+    # (already successful) building list - and clustering an empty list
+    # is itself well-defined (returns no zones), not an error.
+    try:
+        zones = cluster_buildings_into_zones(
+            buildings, distance_threshold=cluster_distance_px, min_samples=min_samples
+        )
+        # Sprint 13: opt-in second pass, strictly after zone geometry is
+        # final - see inference/zone_priority.py for why this isn't the
+        # circular buildings<->zones dependency priority.py's own
+        # docstring originally warned against. Mutates `buildings`
+        # (already referenced by building_stats above) and `zones` in
+        # place; same try/except boundary as clustering itself, since a
+        # failure here means zone-derived priority data for this response
+        # would be an inconsistent mix of bonused/un-bonused buildings.
+        apply_zone_density_bonus(buildings, zones)
+        zone_stats = {
+            "available": True,
+            "message": None,
+            "zones": zones,
+            "zone_count": len(zones),
+            "cluster_distance_px": cluster_distance_px,
+            "min_samples": min_samples,
+            "density_bonus": DENSITY_BONUS,
+            "density_bonus_percentile": DENSITY_BONUS_PERCENTILE,
+        }
+    except Exception:
+        logger.exception("Spatial clustering failed")
+        zone_stats = {
+            "available": False,
+            "message": "Affected-zone clustering could not be computed for this pair.",
+            "zones": [],
+            "zone_count": 0,
+            "cluster_distance_px": cluster_distance_px,
+            "min_samples": min_samples,
+            "density_bonus": DENSITY_BONUS,
+            "density_bonus_percentile": DENSITY_BONUS_PERCENTILE,
         }
 
     return PredictResponse(
@@ -180,7 +315,10 @@ def run_inference(
             damage_overlay=_encode_png_b64(damage_ov),
             combined_overlay=_encode_png_b64(combined_ov),
             change_map=change_map_b64,
+            change_regions_overlay=change_regions_overlay_b64,
         ),
         change_analysis=ChangeAnalysis(**change_stats),
         severity=SeverityAssessment(**severity_stats),
+        building_assessment=BuildingAssessment(**building_stats),
+        zone_assessment=ZoneAssessment(**zone_stats),
     )

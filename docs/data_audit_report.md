@@ -1,6 +1,6 @@
 # xBD Raw Training Data — Integrity Audit Report
 
-Scanned directory: `/Users/soyebmohammad/Projects/DisasterVision-AI/data/raw/train`
+Scanned directory: `/Users/soyebmohammad/Projects/TerraShield-AI/data/raw/train`
 
 - Tile IDs discovered (disaster + 8-digit id): **2799**
 - Files not matching expected naming pattern: **0**

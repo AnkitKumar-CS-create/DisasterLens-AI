@@ -1,0 +1,50 @@
+{
+  "method": "temperature_scaling",
+  "fitted_at": "2026-08-23T21:37:28.173062+00:00",
+  "stage2_checkpoint": "checkpoints/stage2/best.pt",
+  "stage2_epoch": 8,
+  "device": "mps",
+  "val_split_tiles": 458,
+  "val_true_building_pixels": 2210292,
+  "temperature": 1.1306,
+  "ece_raw": 0.0678,
+  "ece_calibrated": 0.0433,
+  "ece_num_bins": 10,
+  "bucket_accuracy_raw": {
+    "0.20-0.50": {
+      "accuracy": 0.3454279601573944,
+      "pixel_count": 618401
+    },
+    "0.50-0.80": {
+      "accuracy": 0.5999187231063843,
+      "pixel_count": 779784
+    },
+    "0.80-0.95": {
+      "accuracy": 0.7775517702102661,
+      "pixel_count": 682833
+    },
+    "0.95-1.00": {
+      "accuracy": 0.9605256915092468,
+      "pixel_count": 129274
+    }
+  },
+  "bucket_accuracy_calibrated": {
+    "0.20-0.50": {
+      "accuracy": 0.35741695761680603,
+      "pixel_count": 734081
+    },
+    "0.50-0.80": {
+      "accuracy": 0.6475749611854553,
+      "pixel_count": 831130
+    },
+    "0.80-0.95": {
+      "accuracy": 0.8215818405151367,
+      "pixel_count": 602080
+    },
+    "0.95-1.00": {
+      "accuracy": 0.9599544405937195,
+      "pixel_count": 43001
+    }
+  },
+  "notes": "Temperature > 1.0 means the model's raw softmax was overconfident (a common property of modern CNNs) - dividing logits by T before softmax flattens the distribution toward less extreme probabilities. ECE measures average |confidence - accuracy| across bins; lower is better calibrated. Calibration recalibrates confidence VALUES only - it does not change which class is predicted (argmax is invariant to a positive scalar divisor), so it cannot change damage_class, review_required's stage_disagreement/severe_damage rules, or priority_score's severity term."
+}

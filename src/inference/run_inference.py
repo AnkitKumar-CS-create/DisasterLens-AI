@@ -20,7 +20,7 @@ from inference.visualize import make_damage_overlay as make_overlay
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Run the two-stage DisasterVision inference pipeline.")
+    parser = argparse.ArgumentParser(description="Run the two-stage TerraShield inference pipeline.")
     parser.add_argument("--pre", required=True, help="Path to pre-disaster image")
     parser.add_argument("--post", required=True, help="Path to post-disaster image")
     parser.add_argument("--output", required=True, help="Output directory")

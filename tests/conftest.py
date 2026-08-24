@@ -1,4 +1,4 @@
-"""Shared fixtures for the DisasterVision AI test suite.
+"""Shared fixtures for the TerraShield AI test suite.
 
 Tests exercise the real FastAPI app, real inference pipeline, and real
 trained checkpoints (checkpoints/stage1/best.pt, checkpoints/stage2/best.pt)

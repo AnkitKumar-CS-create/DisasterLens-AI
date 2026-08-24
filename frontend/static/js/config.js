@@ -6,4 +6,5 @@ const APP_CONFIG = {
   PREDICT_ENDPOINT: "/api/v1/predict",
   REPORT_ENDPOINT: "/api/v1/report",
   HEALTH_ENDPOINT: "/health",
+  CALIBRATION_ENDPOINT: "/api/v1/calibration",
 };

@@ -1,5 +1,5 @@
 {
-  "train_dir": "/Users/soyebmohammad/Projects/DisasterVision-AI/data/raw/train",
+  "train_dir": "/Users/soyebmohammad/Projects/TerraShield-AI/data/raw/train",
   "num_tiles_discovered": 2799,
   "num_unparsed_files": 0,
   "unparsed_files": [],

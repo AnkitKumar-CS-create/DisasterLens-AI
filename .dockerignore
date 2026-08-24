@@ -1,0 +1,38 @@
+# Never bake the dataset or trained weights into the image - both are
+# bring-your-own and mounted as volumes at runtime instead (see
+# docker-compose.yml / README "Deployment").
+data/
+checkpoints/
+runs/
+lightning_logs/
+mlruns/
+wandb/
+outputs/
+splits/
+
+# Python
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# VCS / CI / editor
+.git/
+.github/
+.vscode/
+.idea/
+
+# Misc
+.DS_Store
+*.log
+logs/
+.env
+.env.*

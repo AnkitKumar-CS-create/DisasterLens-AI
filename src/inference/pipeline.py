@@ -14,6 +14,7 @@ bilinear would blend adjacent class indices into meaningless intermediate
 values, which is invalid for a discrete class mask.
 """
 
+import json
 from pathlib import Path
 
 import cv2
@@ -28,8 +29,30 @@ from models.unet import build_localization_model
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_STAGE1_CKPT = PROJECT_ROOT / "checkpoints" / "stage1" / "best.pt"
 DEFAULT_STAGE2_CKPT = PROJECT_ROOT / "checkpoints" / "stage2" / "best.pt"
+DEFAULT_CALIBRATION_REPORT = PROJECT_ROOT / "docs" / "calibration_report.json"
 
 DAMAGE_CLASS_NAMES = ["background", "no-damage", "minor-damage", "major-damage", "destroyed"]
+
+
+def _load_calibration(path: Path) -> dict:
+    """Sprint 7: post-hoc temperature-scaling calibration (see
+    inference/calibrate_confidence.py), fit against the real validation
+    split - small JSON metadata alongside the checkpoints, not part of the
+    model itself. A missing, unreadable, or malformed file degrades
+    gracefully to temperature=1.0 (no calibration effect - identical to
+    pre-Sprint-7 raw confidence) rather than raising, the same
+    available/message pattern used throughout the API - deliberately
+    broad except: this is an optional enhancement layered on top of a
+    fully-functional pipeline, so nothing about it should ever be able to
+    take down pipeline startup (e.g. a Docker bind-mount pointed at a
+    not-yet-generated report, or a report truncated by a concurrent
+    rewrite, must never crash the whole app)."""
+    try:
+        with open(path) as f:
+            report = json.load(f)
+        return {"available": True, "temperature": float(report["temperature"]), "report": report}
+    except (OSError, ValueError, KeyError, TypeError):
+        return {"available": False, "temperature": 1.0, "report": None}
 
 
 def get_device() -> torch.device:
@@ -58,11 +81,13 @@ class TwoStageInferencePipeline:
         device: torch.device | None = None,
         img_size: int = 256,
         building_threshold: float = 0.5,
+        calibration_report: Path = DEFAULT_CALIBRATION_REPORT,
     ):
         self.device = device or get_device()
         self.img_size = img_size
         self.building_threshold = building_threshold
         self.transform = build_transform(img_size, augment=False)
+        self.stage2_calibration = _load_calibration(calibration_report)
 
         stage1_state = torch.load(stage1_ckpt, map_location="cpu", weights_only=False)
         self.stage1_model = build_localization_model()
