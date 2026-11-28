@@ -75,6 +75,6 @@ Unit, API, smoke, and local history tests require neither xBD nor checkpoints. T
 
 - Models estimate damage from aligned images. Minor and major damage are historically difficult classes. Building estimates use connected components, which can merge nearby structures. Use professional review for any safety or operational decision.
 - The deployment serves one private operator or shared team scope. It has no independent user accounts or per-user isolation. Images are retained in the database until an operator manages them.
-- The application code retains its original MIT license and Soyeb Mohammad’s copyright. DisasterLens AI builds on his TerraShield AI repository. Dataset and model artifacts have their own terms. [Original license](LICENSE) · [Upstream repository](https://github.com/soyebmohammad03-dev/TerraShield-AI) · [Preserved upstream documentation](TERRASHIELD_UPSTREAM.md)
+- The application code retains its original MIT license and Soyeb Mohammad’s copyright. DisasterLens AI builds on his TerraShield AI repository. Dataset and model artifacts have their own terms. [Original license](LICENSE) · [Upstream repository](https://github.com/soyebmohammad03-dev/TerraShield-AI) · [Preserved upstream documentation](docs/upstream-reference.md)
 
 [Engineering reference](docs/engineering.md) · [Interview preparation](docs/interview-prep.md) · [Resume material](docs/resume.md)

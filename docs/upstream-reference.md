@@ -1,4 +1,4 @@
-> Historical upstream documentation. See the [DisasterLens AI README](README.md) for current setup, tests, and deployment.
+> Historical upstream documentation. See the [DisasterLens AI README](../README.md) for current setup, tests, and deployment.
 
 # TerraShield AI
 
