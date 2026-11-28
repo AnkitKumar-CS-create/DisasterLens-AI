@@ -859,10 +859,12 @@ data/          raw xBD dataset (bring your own copy)
 
 ## Installation
 
+Use **Python 3.12** to match GitHub Actions and the Docker image. The test suite also ran successfully on macOS ARM64 with Python 3.14.0 and the installed dependencies. Python 3.14 is not currently a CI target.
+
 ```bash
 git clone https://github.com/soyebmohammad03-dev/TerraShield-AI.git
 cd TerraShield-AI
-python3 -m venv .venv
+python3.12 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
@@ -884,7 +886,7 @@ process. First startup loads both checkpoints (a few seconds); watch for
 
 Configuration is environment-variable driven (`src/api/config.py`):
 `TERRASHIELD_STAGE1_CKPT`, `TERRASHIELD_STAGE2_CKPT`, `TERRASHIELD_CALIBRATION_REPORT`, `TERRASHIELD_IMG_SIZE`,
-`TERRASHIELD_BUILDING_THRESHOLD`, `TERRASHIELD_MAX_UPLOAD_MB`, `TERRASHIELD_RATE_LIMIT_PER_MINUTE`,
+`TERRASHIELD_BUILDING_THRESHOLD`, `TERRASHIELD_MAX_UPLOAD_MB`, `TERRASHIELD_MAX_IMAGE_PIXELS`, `TERRASHIELD_RATE_LIMIT_PER_MINUTE`,
 `TERRASHIELD_API_KEY`, `TERRASHIELD_CORS_ORIGINS`, `TERRASHIELD_FRONTEND_DIR`.
 
 ## Deployment
@@ -1018,9 +1020,10 @@ PYTHONPATH=src .venv/bin/python3 src/inference/run_inference.py \
 
 ## Testing / validation results
 
-**Automated tests** (`tests/`, run with `PYTHONPATH=src .venv/bin/pytest`):
-142 tests, all passing, against the *real* trained checkpoints and a real
-xBD image pair — no mocked model, no fake checkpoints. Coverage:
+Run `.venv/bin/python -m pytest -ra` from the project root. Pytest discovers both
+`tests/` and `smoke_tests/`. API validation uses small PNGs generated in memory.
+Only tests that request the real-model or xBD fixtures skip when those files
+are absent. The health and HTTP 503 tests exercise startup with missing models.
 
 - `test_health.py` — `/health` and `/api/v1/info` against the real running
   pipeline, plus an isolated-app test that a missing/corrupt checkpoint
@@ -1153,11 +1156,9 @@ xBD image pair — no mocked model, no fake checkpoints. Coverage:
   the Triage Overview/Building Priority Summary/Affected Zones sections
   render the correct real numbers, matching the frontend dashboard.
 
-**CI** (`.github/workflows/tests.yml`): runs on every push/PR — an
-import-sanity check (the FastAPI app must import cleanly with neither
-checkpoints nor dataset present) followed by the full `pytest` suite,
-which gracefully reports as skipped rather than failed on a runner
-without `checkpoints/`/`data/raw/` provisioned (see "Known limitations").
+**CI** runs the import check and the default test suite on Python 3.12.
+Real-model tests require separately provisioned checkpoints and, where needed,
+the xBD sample pair.
 
 **Manual/scripted validation** (predates the automated suite):
 `runs/inference_5tile_check/` — real-checkpoint inference run across 5
@@ -1294,14 +1295,6 @@ scripts used during development.
   pauses while the tab is hidden/backgrounded to avoid wasted requests.
 - CORS defaults to permissive (`*`) for local/dev use; credentials are
   disabled since none are used.
-- **CI** (`.github/workflows/tests.yml`, Sprint 0/6) runs an import-sanity
-  check and the full `pytest` suite on every push/PR — but since neither
-  the trained checkpoints nor the xBD dataset are committed to this repo
-  (see "Dataset"/"Installation"), every test under `tests/` is skipped on
-  a stock hosted runner (verified passing, not failed); the import-sanity
-  step alone still catches syntax/import regressions on every run.
-  Provisioning `checkpoints/` and `data/raw/` on a self-hosted runner (or
-  via a private cache/secret step) would exercise the full suite for real.
 - **No user accounts or database** — intentionally out of scope for this
   prototype pass. Sprint 12 adds a single shared API key (see
   "Deployment") — real access control ("don't let anyone who finds the
