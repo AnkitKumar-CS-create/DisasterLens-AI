@@ -151,7 +151,7 @@ def main():
         class_weights_json = json.load(f)
     stage2_class_weights = list(class_weights_json["stage2_class_weights"].values())
 
-    train_ds = XBDDataset(split="train", img_size=IMG_SIZE, augment=True)
+    train_ds = XBDDataset(split="train", img_size=IMG_SIZE, augment=True, seed=SEED)
     val_ds = XBDDataset(split="val", img_size=IMG_SIZE, augment=False)
     print(f"train tiles: {len(train_ds)}  val tiles: {len(val_ds)}\n")
 
@@ -166,10 +166,10 @@ def main():
         persistent_workers=True,
     )
 
-    model = SiameseUNet(num_classes=NUM_CLASSES).to(device)
+    model = SiameseUNet(num_classes=NUM_CLASSES, encoder_weights=None).to(device)
     if not STAGE1_CKPT.exists():
         raise RuntimeError(f"Stage 1 checkpoint not found at {STAGE1_CKPT}")
-    stage1_ckpt = torch.load(STAGE1_CKPT, map_location="cpu", weights_only=False)
+    stage1_ckpt = torch.load(STAGE1_CKPT, map_location="cpu", weights_only=True)
     encoder_sd = {
         k[len("encoder."):]: v
         for k, v in stage1_ckpt["model_state_dict"].items()

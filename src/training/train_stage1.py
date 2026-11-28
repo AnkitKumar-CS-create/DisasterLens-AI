@@ -107,7 +107,7 @@ def main():
     stage1_pos_weight = weights["stage1_pos_weight"]
     print(f"stage1_pos_weight = {stage1_pos_weight:.4f}")
 
-    train_ds = XBDDataset(split="train", img_size=IMG_SIZE, augment=True)
+    train_ds = XBDDataset(split="train", img_size=IMG_SIZE, augment=True, seed=SEED)
     val_ds = XBDDataset(split="val", img_size=IMG_SIZE, augment=False)
     print(f"train tiles: {len(train_ds)}  val tiles: {len(val_ds)}")
 

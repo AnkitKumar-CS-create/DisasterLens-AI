@@ -39,10 +39,11 @@ class XBDDataset(Dataset):
         img_size: int = 256,
         augment: bool = False,
         csv_path: Path = SPLIT_CSV,
+        seed: int | None = None,
     ):
         self.rows = load_split_rows(split, csv_path)
         self.img_size = img_size
-        self.transform = build_transform(img_size, augment)
+        self.transform = build_transform(img_size, augment, seed=seed)
 
     def __len__(self) -> int:
         return len(self.rows)
