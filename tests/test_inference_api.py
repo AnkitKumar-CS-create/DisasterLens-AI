@@ -466,3 +466,47 @@ def test_predict_accepts_correct_api_key_and_runs_real_inference(real_model_clie
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["image"]["width"] > 0
+
+
+def test_liveness_remains_responsive_during_prediction(validation_client, png_bytes, monkeypatch):
+    import asyncio
+    from threading import Event
+
+    from httpx import ASGITransport, AsyncClient
+
+    from api.routes import inference
+
+    started = Event()
+    release = Event()
+
+    def slow_inference(*args):
+        started.set()
+        if not release.wait(5):
+            raise RuntimeError("Liveness was blocked by the inference call")
+        raise inference.InvalidImageError("End of deterministic timing test")
+
+    monkeypatch.setattr(inference, "run_inference", slow_inference)
+    image = png_bytes()
+
+    async def exercise():
+        async with AsyncClient(
+            transport=ASGITransport(app=validation_client.app), base_url="http://test"
+        ) as client:
+            request = asyncio.create_task(client.post(
+                "/api/v1/predict",
+                files={
+                    "pre_image": ("pre.png", image, "image/png"),
+                    "post_image": ("post.png", image, "image/png"),
+                },
+            ))
+            try:
+                assert await asyncio.to_thread(started.wait, 5)
+                live = await asyncio.wait_for(client.get("/livez"), timeout=2)
+                assert live.status_code == 200
+                assert not request.done()
+            finally:
+                release.set()
+                response = await request
+            assert response.status_code == 400
+
+    asyncio.run(exercise())
