@@ -11,7 +11,10 @@ router = APIRouter(tags=["health"])
 async def health(request: Request) -> HealthResponse:
     pipeline = getattr(request.app.state, "pipeline", None)
     if pipeline is None:
-        return HealthResponse(status="not_ready")
+        return HealthResponse(
+            status="not_ready",
+            reason=getattr(request.app.state, "model_status_reason", None),
+        )
     return HealthResponse(
         status="ok",
         device=str(pipeline.device),

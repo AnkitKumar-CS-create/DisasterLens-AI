@@ -44,6 +44,7 @@ async def lifespan(app: FastAPI):
         f"Loading Stage 2 checkpoint: {settings.stage2_checkpoint}"
     )
 
+    app.state.model_status_reason = None
     try:
         app.state.pipeline = TwoStageInferencePipeline(
             stage1_ckpt=settings.stage1_checkpoint,
@@ -57,6 +58,11 @@ async def lifespan(app: FastAPI):
             f"Pipeline ready on device: {app.state.pipeline.device}"
         )
 
+    except FileNotFoundError:
+        logger.warning("One or more model files are missing; inference is disabled")
+        app.state.pipeline = None
+        app.state.model_status_reason = "checkpoint_missing"
+
     except Exception:
         # Allow the API to start even when model files are missing.
         # The health endpoint will report "not_ready".
@@ -66,6 +72,7 @@ async def lifespan(app: FastAPI):
         )
 
         app.state.pipeline = None
+        app.state.model_status_reason = "model_load_failed"
 
     yield
 
