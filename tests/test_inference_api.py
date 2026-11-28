@@ -1,13 +1,8 @@
-"""POST /api/v1/predict - real inference on a real image pair, plus
-malformed/invalid input handling. Uses the real trained checkpoints via
-the `client` fixture's real app lifespan (see conftest.py) - no mocked
-pipeline."""
+"""API contract tests and real-checkpoint inference integration tests."""
 
 import base64
-import io
 
 import pytest
-from PIL import Image
 
 
 def test_predict_real_images_returns_full_response(real_predict_response):
@@ -279,14 +274,14 @@ def test_predict_response_includes_priority_and_zones(real_predict_response):
         )
 
 
-def test_predict_min_samples_filters_noise_on_real_data(client, real_image_bytes, real_predict_response):
+def test_predict_min_samples_filters_noise_on_real_data(real_model_client, real_image_bytes, real_predict_response):
     """Sprint 14: real DBSCAN min_samples, exercised with a second real
     inference call (min_samples=3) against the same sample pair the
     session fixture already used with the default (min_samples=1) -
     confirms noise filtering is real, observable behavior on real model
     output, not just synthetic-data logic."""
     pre_bytes, post_bytes = real_image_bytes
-    resp = client.post(
+    resp = real_model_client.post(
         "/api/v1/predict",
         files={"pre_image": ("pre.png", pre_bytes, "image/png"), "post_image": ("post.png", post_bytes, "image/png")},
         data={"min_samples": "3"},
@@ -312,79 +307,77 @@ def test_predict_min_samples_filters_noise_on_real_data(client, real_image_bytes
         assert "dense_affected_zone" not in b["priority_reasons"]  # never zoned, so never bonused
 
 
-def test_predict_missing_field_returns_422(client, real_image_bytes):
-    pre_bytes, _post_bytes = real_image_bytes
-    resp = client.post(
+def test_predict_missing_field_returns_422(validation_client, png_bytes):
+    resp = validation_client.post(
         "/api/v1/predict",
-        files={"pre_image": ("pre.png", pre_bytes, "image/png")},
+        files={"pre_image": ("pre.png", png_bytes(), "image/png")},
     )
     assert resp.status_code == 422
 
 
-def test_predict_unsupported_content_type_returns_400(client, real_image_bytes):
-    pre_bytes, post_bytes = real_image_bytes
-    resp = client.post(
+@pytest.mark.parametrize(
+    ("filename", "content", "content_type", "message"),
+    [
+        ("pre.txt", b"text", "text/plain", "unsupported content type"),
+        ("pre.png", b"", "image/png", "is empty"),
+        ("pre.png", b"not a real png file", "image/png", "not a valid image file"),
+    ],
+    ids=["unsupported-content-type", "empty-file", "corrupt-image"],
+)
+def test_predict_rejects_invalid_upload(
+    validation_client, png_bytes, filename, content, content_type, message
+):
+    resp = validation_client.post(
         "/api/v1/predict",
         files={
-            "pre_image": ("pre.txt", pre_bytes, "text/plain"),
-            "post_image": ("post.png", post_bytes, "image/png"),
+            "pre_image": (filename, content, content_type),
+            "post_image": ("post.png", png_bytes(), "image/png"),
         },
     )
     assert resp.status_code == 400
+    assert message in resp.json()["detail"]
 
 
-def test_predict_empty_file_returns_400(client, real_image_bytes):
-    _pre_bytes, post_bytes = real_image_bytes
-    resp = client.post(
+def test_predict_mismatched_dimensions_returns_400(validation_client, png_bytes):
+    resp = validation_client.post(
         "/api/v1/predict",
         files={
-            "pre_image": ("pre.png", b"", "image/png"),
-            "post_image": ("post.png", post_bytes, "image/png"),
+            "pre_image": ("pre.png", png_bytes(), "image/png"),
+            "post_image": ("post.png", png_bytes((32, 32)), "image/png"),
         },
     )
     assert resp.status_code == 400
+    assert "does not match" in resp.json()["detail"]
 
 
-def test_predict_corrupt_image_returns_400(client, real_image_bytes):
-    _pre_bytes, post_bytes = real_image_bytes
-    resp = client.post(
+def test_predict_returns_503_without_models(missing_model_client, png_bytes):
+    image = png_bytes()
+    resp = missing_model_client.post(
         "/api/v1/predict",
         files={
-            "pre_image": ("pre.png", b"not a real png file", "image/png"),
-            "post_image": ("post.png", post_bytes, "image/png"),
+            "pre_image": ("pre.png", image, "image/png"),
+            "post_image": ("post.png", image, "image/png"),
         },
     )
-    assert resp.status_code == 400
+    assert resp.status_code == 503
+    assert resp.json() == {
+        "detail": "AI models are not loaded. Please check the model checkpoints."
+    }
 
 
-def test_predict_mismatched_dimensions_returns_400(client, real_image_bytes):
-    pre_bytes, post_bytes = real_image_bytes
-
-    # Re-encode post_image at a different resolution so the two uploads
-    # have mismatched shapes - the same real-world condition
-    # api/service.py's InvalidImageError guards against.
-    post_img = Image.open(io.BytesIO(post_bytes)).convert("RGB").resize((512, 512))
-    buf = io.BytesIO()
-    post_img.save(buf, format="PNG")
-    resized_post_bytes = buf.getvalue()
-
-    resp = client.post(
-        "/api/v1/predict",
-        files={
-            "pre_image": ("pre.png", pre_bytes, "image/png"),
-            "post_image": ("post.png", resized_post_bytes, "image/png"),
-        },
-    )
-    assert resp.status_code == 400
+def test_calibration_returns_503_without_models(missing_model_client):
+    resp = missing_model_client.get("/api/v1/calibration")
+    assert resp.status_code == 503
+    assert "AI models are not loaded" in resp.json()["detail"]
 
 
-def test_calibration_endpoint_against_real_pipeline(client):
+def test_calibration_endpoint_against_real_pipeline(real_model_client):
     """Sprint 7: GET /api/v1/calibration - real endpoint, real pipeline
-    (session-scoped `client` fixture, no new inference run). Whether or
+    (session-scoped `real_model_client` fixture, no new inference run). Whether or
     not docs/calibration_report.json happens to exist on this machine,
     the endpoint must respond 200 with a self-consistent, honestly-typed
     report - never fabricate values for the unavailable case."""
-    resp = client.get("/api/v1/calibration")
+    resp = real_model_client.get("/api/v1/calibration")
     assert resp.status_code == 200
     body = resp.json()
 
@@ -411,26 +404,26 @@ def test_calibration_endpoint_against_real_pipeline(client):
         assert body["message"] is not None
 
 
-def test_predict_rejects_missing_api_key_when_configured(client, real_image_bytes, monkeypatch):
+def test_predict_rejects_missing_api_key_when_configured(client, png_bytes, monkeypatch):
     """Sprint 12: with TERRASHIELD_API_KEY configured, an unauthenticated request
     must be rejected with 401 before it ever reaches the real pipeline -
     no real inference should run for this request."""
     import api.config as config_module
 
     monkeypatch.setattr(config_module.settings, "api_key", "s3cr3t-test-key")
-    pre_bytes, post_bytes = real_image_bytes
+    image = png_bytes()
 
     resp = client.post(
         "/api/v1/predict",
         files={
-            "pre_image": ("pre.png", pre_bytes, "image/png"),
-            "post_image": ("post.png", post_bytes, "image/png"),
+            "pre_image": ("pre.png", image, "image/png"),
+            "post_image": ("post.png", image, "image/png"),
         },
     )
     assert resp.status_code == 401
 
 
-def test_predict_accepts_correct_api_key_and_runs_real_inference(client, real_image_bytes, monkeypatch):
+def test_predict_accepts_correct_api_key_and_runs_real_inference(real_model_client, real_image_bytes, monkeypatch):
     """Sprint 12: the full auth -> rate-limit -> real inference chain
     works end to end with a correctly-supplied X-API-Key header - this is
     a genuine extra real-checkpoint inference call, not reused from the
@@ -441,7 +434,7 @@ def test_predict_accepts_correct_api_key_and_runs_real_inference(client, real_im
     monkeypatch.setattr(config_module.settings, "api_key", "s3cr3t-test-key")
     pre_bytes, post_bytes = real_image_bytes
 
-    resp = client.post(
+    resp = real_model_client.post(
         "/api/v1/predict",
         files={
             "pre_image": ("pre.png", pre_bytes, "image/png"),

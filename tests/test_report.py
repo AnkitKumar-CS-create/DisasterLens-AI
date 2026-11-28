@@ -26,8 +26,8 @@ def test_generate_report_pdf_rejects_malformed_image_b64(real_predict_response):
         generate_report_pdf(data)
 
 
-def test_report_endpoint_returns_pdf(client, real_predict_response):
-    resp = client.post("/api/v1/report", json=real_predict_response)
+def test_report_endpoint_returns_pdf(real_model_client, real_predict_response):
+    resp = real_model_client.post("/api/v1/report", json=real_predict_response)
 
     assert resp.status_code == 200
     assert resp.headers["content-type"] == "application/pdf"
