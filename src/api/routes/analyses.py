@@ -2,12 +2,12 @@
 
 import base64
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
@@ -27,9 +27,20 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/analyses", tags=["analyses"], dependencies=[Depends(enforce_api_key)])
 
 
-class AnalysisSummary(BaseModel):
+class DatedAnalysis(BaseModel):
     id: UUID
     created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def keep_utc(cls, value: datetime) -> datetime:
+        # SQLite strips timezone offsets. Persisted timestamps are always UTC.
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+
+class AnalysisSummary(DatedAnalysis):
     severity: str
     runtime: float
 
@@ -39,9 +50,7 @@ class HistoryPage(BaseModel):
     next_cursor: UUID | None
 
 
-class AnalysisDetail(BaseModel):
-    id: UUID
-    created_at: datetime
+class AnalysisDetail(DatedAnalysis):
     result: PredictResponse
 
 

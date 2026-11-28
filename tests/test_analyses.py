@@ -8,6 +8,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 
+from api.database import get_engine
 from api.dependencies import get_pipeline
 
 
@@ -49,7 +50,7 @@ def upload(client, pre, post):
     })
 
 
-def test_history_lifecycle_pagination_and_pdf(history_client, png_bytes):
+def test_history_lifecycle_pagination_and_pdf(history_client, png_bytes, api_settings):
     assert history_client.get("/api/v1/analyses").json() == {"items": [], "next_cursor": None}
     image = png_bytes()
     first = upload(history_client, image, image)
@@ -64,9 +65,11 @@ def test_history_lifecycle_pagination_and_pdf(history_client, png_bytes):
     assert [item["id"] for item in next_page["items"]] == [first.json()["id"]]
     assert next_page["next_cursor"] is None
 
+    # Force fresh connections as a server process restart would.
+    get_engine(api_settings.database_url).dispose()
     detail = history_client.get(first.headers["location"])
     assert detail.status_code == 200
-    assert detail.json()["result"] == first.json()["result"]
+    assert detail.json() == first.json()
     pdf = history_client.get(first.headers["location"] + "/report")
     assert pdf.status_code == 200
     assert pdf.headers["content-type"] == "application/pdf"
@@ -89,3 +92,26 @@ def test_history_without_persistence(client, api_settings, monkeypatch):
     monkeypatch.setattr(api_settings, "database_url", "")
     assert client.get("/api/v1/info").json()["history_enabled"] is False
     assert client.get("/api/v1/analyses").status_code == 503
+
+
+def test_artifact_failure_rolls_back_entire_analysis(history_client, api_settings, png_bytes):
+    from sqlalchemy import event, func, select
+    from sqlalchemy.exc import OperationalError
+
+    from api.database import AnalysisArtifact, open_session
+
+    def reject_artifact(connection, cursor, statement, parameters, context, executemany):
+        if statement.startswith("INSERT INTO analysis_artifacts"):
+            raise OperationalError(statement, None, RuntimeError("Test artifact write failed"))
+
+    engine = get_engine(api_settings.database_url)
+    event.listen(engine, "before_cursor_execute", reject_artifact)
+    try:
+        image = png_bytes()
+        assert upload(history_client, image, image).status_code == 503
+    finally:
+        event.remove(engine, "before_cursor_execute", reject_artifact)
+
+    assert history_client.get("/api/v1/analyses").json()["items"] == []
+    with open_session() as session:
+        assert session.scalar(select(func.count()).select_from(AnalysisArtifact)) == 0
