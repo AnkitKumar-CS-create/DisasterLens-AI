@@ -32,8 +32,8 @@ class ModelInfo(BaseModel):
     stage2_checkpoint: str
     stage2_epoch: int
     device: str
-    stage1_sha256: str | None = None
-    stage2_sha256: str | None = None
+    stage1_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    stage2_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 class Visualizations(BaseModel):
@@ -387,6 +387,7 @@ class PredictResponse(BaseModel):
 
 class HealthResponse(BaseModel):
     status: str
+    reason: str | None = None
     device: str | None = None
     stage1_epoch: int | None = None
     stage2_epoch: int | None = None
@@ -413,7 +414,7 @@ class CalibrationReport(BaseModel):
     fitted_at: str | None = Field(None, description="ISO 8601 UTC timestamp calibrate_confidence.py was run")
     stage2_checkpoint: str | None = None
     stage2_epoch: int | None = None
-    stage2_sha256: str | None = None
+    stage2_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     val_split_tiles: int | None = None
     val_true_building_pixels: int | None = None
     temperature: float = Field(1.0, description="Fitted temperature scalar; 1.0 (no effect) when unavailable")

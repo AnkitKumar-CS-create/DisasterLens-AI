@@ -31,7 +31,7 @@ def generate_report(data: PredictResponse) -> Response:
         logger.exception("Report generation failed")
         raise HTTPException(status_code=500, detail="Report generation failed") from None
 
-    filename = "terrashield-assessment-report.pdf"
+    filename = "disasterlens-assessment-report.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

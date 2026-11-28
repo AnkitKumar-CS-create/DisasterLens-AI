@@ -313,7 +313,7 @@ class _NumberedCanvas(pdfcanvas.Canvas):
     def _draw_footer(self, total_pages: int):
         self.setFont("Helvetica", 8)
         self.setFillColor(TEXT_MUTED)
-        self.drawString(MARGIN, 0.4 * inch, "TerraShield AI — model-generated estimate, not a verified damage report")
+        self.drawString(MARGIN, 0.4 * inch, "DisasterLens AI — model-generated estimate, not a verified damage report")
         self.drawRightString(
             PAGE_SIZE[0] - MARGIN, 0.4 * inch, f"Page {self._pageNumber} of {total_pages}"
         )
@@ -330,7 +330,7 @@ def generate_report_pdf(data: PredictResponse) -> bytes:
             rightMargin=MARGIN,
             topMargin=MARGIN,
             bottomMargin=0.7 * inch,
-            title="TerraShield AI Assessment Report",
+            title="DisasterLens AI Assessment Report",
         )
 
         report_id = uuid4().hex[:10].upper()
@@ -340,7 +340,7 @@ def generate_report_pdf(data: PredictResponse) -> bytes:
 
         # ---------- 1. Header ----------
         header_block = [
-            Paragraph("TerraShield AI", styles["title"]),
+            Paragraph("DisasterLens AI", styles["title"]),
             Paragraph("Automated Disaster Assessment Report", styles["subtitle"]),
             _kv_table(
                 [
@@ -569,6 +569,8 @@ def generate_report_pdf(data: PredictResponse) -> bytes:
                         "Siamese U-Net, shared ResNet34 encoder (pre+post pair) - 5-class damage segmentation",
                     ],
                     ["Stage 2 checkpoint", f"epoch {data.model_info.stage2_epoch}"],
+                    ["Stage 1 SHA-256 prefix", (data.model_info.stage1_sha256 or "Unavailable")[:16]],
+                    ["Stage 2 SHA-256 prefix", (data.model_info.stage2_sha256 or "Unavailable")[:16]],
                     ["Inference device", data.model_info.device],
                     ["Building probability threshold", f"{data.building.threshold:.2f}"],
                     [
@@ -581,9 +583,8 @@ def generate_report_pdf(data: PredictResponse) -> bytes:
             ),
             Spacer(1, 4),
             Paragraph(
-                "Checkpoint paths and exact training run identifiers are internal to the serving "
-                "environment; epoch numbers above are the actual values reported by the loaded "
-                "checkpoints at inference time.",
+                "The analysis API returns the full checkpoint hashes when available. "
+                "The epochs and fingerprints above identify the model artifacts used for this analysis.",
                 styles["caption"],
             ),
         ]
@@ -631,7 +632,7 @@ def generate_report_pdf(data: PredictResponse) -> bytes:
             Paragraph("Disclaimer", styles["h2"]),
             Paragraph(
                 "This report is generated entirely by an automated machine learning pipeline "
-                "(TerraShield AI) and reflects model estimates only. It is <b>not</b> a verified "
+                "(DisasterLens AI) and reflects model estimates only. It is <b>not</b> a verified "
                 "disaster damage report, and the Model-Derived Severity Score is <b>not</b> an "
                 "official structural safety, insurance, or disaster-risk rating. Predictions have "
                 "known limitations (see the project documentation) and should not replace "
