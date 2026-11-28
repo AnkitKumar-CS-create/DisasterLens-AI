@@ -1167,3 +1167,89 @@ input:focus-visible {
 .modal__field input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 1px; }
 .modal__error { color: var(--danger); font-size: 0.8rem; margin: 6px 0 0; }
 .modal__actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+
+/* ======================================
+   DisasterLens AI - Dashboard Theme
+   ====================================== */
+
+:root {
+    --bg: #0b1422;
+    --bg-elevated: #121f30;
+    --bg-card: #18283c;
+    --border: #2a4156;
+    --text: #edf8fb;
+    --text-muted: #a8bbc8;
+    --accent: #0f766e;
+    --accent-strong: #5eead4;
+    --accent-contrast: #ffffff;
+    --radius: 14px;
+}
+
+/* Navigation */
+.topbar {
+    background: rgba(11, 20, 34, 0.95);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+}
+
+.brand__name {
+    font-weight: 800;
+    letter-spacing: -0.5px;
+}
+
+/* Main introduction */
+.hero__intro {
+    max-width: 100%;
+    padding: 28px;
+    margin-bottom: 28px;
+    background: linear-gradient(
+        135deg,
+        #152d3a 0%,
+        #111e30 65%,
+        #0b1422 100%
+    );
+    border: 1px solid var(--border);
+    border-radius: 18px;
+}
+
+.hero__intro h1 {
+    font-size: clamp(1.8rem, 3vw, 2.5rem);
+    letter-spacing: -0.8px;
+}
+
+.hero__intro p {
+    max-width: 800px;
+    line-height: 1.7;
+}
+
+/* Satellite image upload panels */
+.dropzone {
+    background: var(--bg-elevated);
+    border: 1.5px dashed #426176;
+    border-radius: 16px;
+}
+
+.dropzone:hover {
+    border-color: var(--accent-strong);
+}
+
+.dropzone.dragover {
+    background: #173040;
+    border-color: var(--accent-strong);
+}
+
+/* Main action buttons */
+.btn--primary {
+    background: var(--accent);
+    color: #ffffff;
+}
+
+.btn--primary:hover:not(:disabled) {
+    background: var(--accent-strong);
+    color: #071b20;
+}
+
+/* General dashboard cards */
+.card {
+    border-radius: 16px;
+}
