@@ -1,6 +1,6 @@
-# Never bake the dataset or trained weights into the image - both are
-# bring-your-own and mounted as volumes at runtime instead (see
-# docker-compose.yml / README "Deployment").
+# DisasterLens AI serving image context.
+# Keep raw imagery and trained weights out of the build context.
+# Compose mounts checkpoints read-only at runtime.
 data/
 checkpoints/
 runs/
@@ -9,6 +9,17 @@ mlruns/
 wandb/
 outputs/
 splits/
+
+# Local model artifacts saved outside the checkpoint directory
+**/*.pt
+**/*.pth
+**/*.ckpt
+**/*.safetensors
+
+# Development-only assets
+tests/
+smoke_tests/
+docs/screenshots/
 
 # Python
 .venv/
