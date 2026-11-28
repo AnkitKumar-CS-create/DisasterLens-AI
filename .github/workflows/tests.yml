@@ -10,23 +10,54 @@ jobs:
     runs-on: ubuntu-latest
     env:
       NO_ALBUMENTATIONS_UPDATE: "1"
+      DISASTERLENS_TEST_DATABASE_URL: postgresql+psycopg://disasterlens:test-only@localhost:5432/disasterlens_test
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_DB: disasterlens_test
+          POSTGRES_USER: disasterlens
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U disasterlens -d disasterlens_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 15
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install dependencies
-        run: pip install -r requirements.txt
-
-      - name: Import sanity check
-        # Importing the FastAPI app must succeed without the trained
-        # checkpoints or the xBD dataset - neither is committed to this
-        # repo (see .gitignore / README "Installation": both are
-        # bring-your-own). This step alone catches import/syntax
-        # regressions even on a runner with neither asset available.
-        run: PYTHONPATH=src python -c "import api.main; print('api.main imported OK')"
-
-      - name: Run test suite
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - name: Import application
+        run: PYTHONPATH=src python -c "from api.main import app; assert app.title == 'DisasterLens AI API'"
+      - name: Run default suite against PostgreSQL
         run: python -m pytest -ra
+      - name: Validate dashboard scripts
+        run: |
+          node --check frontend/static/js/config.js
+          node --check frontend/static/js/app.js
+
+  compose:
+    runs-on: ubuntu-latest
+    env:
+      POSTGRES_PASSWORD: ciDatabasePassword
+      TERRASHIELD_API_KEY: ciHistoryKey
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build application and start PostgreSQL, migrations and API
+        run: docker compose up --build --wait --wait-timeout 120
+      - name: Check liveness, readiness and migrated history
+        run: |
+          curl --fail http://127.0.0.1:8000/livez
+          test "$(curl -s -o /tmp/disasterlens-readiness.json -w '%{http_code}' http://127.0.0.1:8000/readyz)" = 503
+          python -c "import json; assert json.load(open('/tmp/disasterlens-readiness.json'))['reasons'] == ['models_unavailable']"
+          curl --fail -H "X-API-Key: $TERRASHIELD_API_KEY" http://127.0.0.1:8000/api/v1/analyses
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down
