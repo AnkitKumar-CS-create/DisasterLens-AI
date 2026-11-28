@@ -44,7 +44,7 @@
       <div class="hero__intro">
         <h1>Automated Building Damage Assessment</h1>
         <p>
-          Upload a pre-disaster and post-disaster satellite image of the same location.
+          Upload a pre-disaster and post-disaster satellite image of the same location. Use aligned tiles with the same dimensions.
           DisasterLens AI localizes buildings and classifies per-pixel damage severity
           (no damage, minor, major, destroyed) using a two-stage deep learning pipeline.
         </p>
@@ -56,6 +56,15 @@
         <strong id="modelNoticeTitle">Checking AI availability...</strong>
         <p id="modelNoticeMessage">Contacting the backend.</p>
       </div>
+      <section class="history-panel" aria-labelledby="historyHeading">
+        <div class="history-panel__header">
+          <h2 id="historyHeading">Analysis history</h2>
+          <button class="btn" id="historyRefresh" type="button">Refresh history</button>
+        </div>
+        <p id="historyStatus" role="status" aria-live="polite">Checking history availability…</p>
+        <ul class="history-list" id="historyList"></ul>
+        <button class="btn" id="historyMore" type="button" hidden>Load more</button>
+      </section>
       <div class="upload-grid">
         <div class="dropzone" id="dropzonePre" data-role="pre" tabindex="0" role="button"
              aria-label="Upload pre-disaster image">

@@ -1,4 +1,4 @@
-// TerraShield AI — frontend application logic.
+// DisasterLens AI — frontend application logic.
 // Talks only to the real FastAPI backend (see config.js). No mock data.
 
 (() => {
@@ -41,6 +41,9 @@
     files: { pre: null, post: null },
     backendReady: false,
     lastResult: null,
+    analysisId: null,
+    historyEnabled: null,
+    analysisInFlight: false,
     activeView: "original",
     inspectMode: "regions", // "regions" | "buildings" | "zones" - see the Inspect toggle (Sprint 2/4)
     buildingFilters: { reviewOnly: false, confidence: "all", priority: "all", severity: "all", sort: "priority" },
@@ -70,6 +73,11 @@
   const loadingTitle = el("loadingTitle");
   const loadingSub = el("loadingSub");
   const resultsView = el("resultsView");
+  const historyStatus = el("historyStatus");
+  const historyList = el("historyList");
+  const historyRefresh = el("historyRefresh");
+  const historyMore = el("historyMore");
+  let historyCursor = null;
 
   const dropzones = { pre: el("dropzonePre"), post: el("dropzonePost") };
   const fileInputs = { pre: el("filePre"), post: el("filePost") };
@@ -286,8 +294,8 @@
         modelNotice.dataset.state = "offline";
         modelNoticeTitle.textContent = "AI Models Unavailable";
         modelNoticeMessage.textContent =
-          "The server is online, but trained model checkpoints " +
-          "are missing. Analysis is temporarily disabled.";
+          "The server is online, but the inference models could not start. " +
+          "Saved analyses are still available when history is configured.";
       }
     } catch (err) {
       state.backendReady = false;
@@ -410,7 +418,9 @@
     analyzeBtn.disabled = !(
       state.files.pre &&
       state.files.post &&
-      state.backendReady
+      state.backendReady &&
+      state.historyEnabled !== null &&
+      !state.analysisInFlight
     );
   }
 
@@ -460,11 +470,106 @@
     return err.message || "Something went wrong. Please try again.";
   }
 
+  async function getHistoryJson(path) {
+    const res = await fetch(apiUrl(path), {
+      headers: authHeaders(), cache: "no-store", signal: AbortSignal.timeout(10000),
+    });
+    if (res.status === 401) return null;
+    if (!res.ok) {
+      const body = await safeJson(res);
+      throw new Error(body?.detail ? formatDetail(body.detail) : `History request failed (HTTP ${res.status})`);
+    }
+    return res.json();
+  }
+
+  async function loadHistory(append = false, promptForKey = false) {
+    if (historyRefresh.disabled) return;
+    historyRefresh.disabled = true;
+    historyMore.disabled = true;
+    historyStatus.textContent = "Loading analysis history…";
+    try {
+      if (!append) {
+        const info = await getHistoryJson(APP_CONFIG.INFO_ENDPOINT);
+        state.historyEnabled = Boolean(info?.history_enabled);
+        updateAnalyzeState();
+      }
+      if (!state.historyEnabled) {
+        historyList.replaceChildren();
+        historyMore.hidden = true;
+        historyStatus.textContent = "History is unavailable on this server. Analyses are shown for the current session.";
+        return;
+      }
+      const query = append ? `?cursor=${encodeURIComponent(historyCursor)}` : "";
+      const page = await getHistoryJson(APP_CONFIG.ANALYSES_ENDPOINT + query);
+      if (!page) {
+        historyList.replaceChildren();
+        historyMore.hidden = true;
+        historyStatus.textContent = "An API key is required. Select Refresh history to enter it.";
+        if (promptForKey) showApiKeyModal(() => loadHistory(false, true));
+        return;
+      }
+      if (!append) historyList.replaceChildren();
+      for (const analysis of page.items) {
+        const row = document.createElement("li");
+        const summary = document.createElement("span");
+        summary.textContent = `${new Date(analysis.created_at).toLocaleString()} · Severity ${analysis.severity}`;
+        const open = document.createElement("button");
+        open.type = "button";
+        open.className = "btn";
+        open.textContent = "View analysis";
+        open.setAttribute("aria-label", `View analysis from ${summary.textContent}`);
+        open.addEventListener("click", () => openHistoryAnalysis(analysis.id));
+        row.append(summary, open);
+        historyList.append(row);
+      }
+      historyCursor = page.next_cursor;
+      historyMore.hidden = !historyCursor;
+      historyStatus.textContent = historyList.children.length ? "" : "No analyses have been saved yet.";
+    } catch (err) {
+      historyStatus.textContent = friendlyErrorMessage(err, "Could not load history. Select Refresh history to retry.");
+    } finally {
+      historyRefresh.disabled = false;
+      historyMore.disabled = false;
+    }
+  }
+
+  async function openHistoryAnalysis(id) {
+    if (state.analysisInFlight) return;
+    state.analysisInFlight = true;
+    updateAnalyzeState();
+    historyStatus.textContent = "Opening saved analysis…";
+    try {
+      const analysis = await getHistoryJson(`${APP_CONFIG.ANALYSES_ENDPOINT}/${encodeURIComponent(id)}`);
+      if (!analysis) {
+        historyStatus.textContent = "An API key is required to open this analysis.";
+        showApiKeyModal(() => openHistoryAnalysis(id));
+        return;
+      }
+      state.analysisId = analysis.id;
+      state.lastResult = analysis.result;
+      renderResults(analysis.result);
+      showView("results");
+      historyStatus.textContent = "";
+      const overview = el("overview");
+      overview.tabIndex = -1;
+      overview.focus();
+    } catch (err) {
+      historyStatus.textContent = friendlyErrorMessage(err, "Could not open the analysis. Select View analysis to retry.");
+    } finally {
+      state.analysisInFlight = false;
+      updateAnalyzeState();
+    }
+  }
+
+  historyRefresh.addEventListener("click", () => loadHistory(false, true));
+  historyMore.addEventListener("click", () => loadHistory(true, true));
+
   // ---------- Analyze ----------
   analyzeBtn.addEventListener("click", runAnalysis);
 
   async function runAnalysis() {
-    if (!state.files.pre || !state.files.post || !state.backendReady) return;
+    if (!state.files.pre || !state.files.post || !state.backendReady || state.analysisInFlight) return;
+    state.analysisInFlight = true;
     hideError();
     showView("loading");
     analyzeBtn.disabled = true;
@@ -489,7 +594,9 @@
     formData.append("min_samples", minSamplesInput.value);
 
     try {
-      const res = await fetch(apiUrl(APP_CONFIG.PREDICT_ENDPOINT), {
+      const persistent = state.historyEnabled === true;
+      const endpoint = persistent ? APP_CONFIG.ANALYSES_ENDPOINT : APP_CONFIG.PREDICT_ENDPOINT;
+      const res = await fetch(apiUrl(endpoint), {
         method: "POST",
         headers: authHeaders(),
         body: formData,
@@ -507,7 +614,10 @@
         throw new Error(detail);
       }
 
-      const data = await res.json();
+      const payload = await res.json();
+      const data = persistent ? payload.result : payload;
+      state.analysisId = persistent ? payload.id : null;
+      if (persistent) loadHistory();
       state.lastResult = data;
       renderResults(data);
       showView("results");
@@ -517,6 +627,7 @@
         friendlyErrorMessage(err, "Could not reach the backend. Make sure the server is running, then try again.")
       );
     } finally {
+      state.analysisInFlight = false;
       updateAnalyzeState();
     }
   }
@@ -1774,11 +1885,15 @@
     generateReportBtn.textContent = "Generating Report…";
 
     try {
-      const res = await fetch(apiUrl(APP_CONFIG.REPORT_ENDPOINT), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify(state.lastResult),
-      });
+      const storedReport = state.analysisId &&
+        `${APP_CONFIG.ANALYSES_ENDPOINT}/${encodeURIComponent(state.analysisId)}/report`;
+      const res = await fetch(apiUrl(storedReport || APP_CONFIG.REPORT_ENDPOINT), storedReport
+        ? { headers: authHeaders() }
+        : {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...authHeaders() },
+          body: JSON.stringify(state.lastResult),
+        });
 
       if (res.status === 401) {
         generateReportBtn.textContent = "Generate Assessment Report";
@@ -1796,7 +1911,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "terrashield-assessment-report.pdf";
+      a.download = "disasterlens-assessment-report.pdf";
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1890,5 +2005,6 @@
   showView("dashboard");
   checkBackend();
   startHealthPolling();
+  loadHistory();
   fetchCalibrationReport();
 })();
