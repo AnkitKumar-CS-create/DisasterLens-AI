@@ -117,7 +117,7 @@ async def calibration(pipeline: TwoStageInferencePipeline = Depends(get_pipeline
     if not info["available"]:
         return CalibrationReport(
             available=False,
-            message="No calibration report found at startup - confidence is uncalibrated "
+            message="No matching calibration report loaded - confidence is uncalibrated "
             "(temperature=1.0). Run src/inference/calibrate_confidence.py to generate one.",
             temperature=1.0,
         )

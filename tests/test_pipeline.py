@@ -50,3 +50,31 @@ def test_valid_report_loads_successfully(tmp_path):
     assert result["available"] is True
     assert result["temperature"] == 1.13
     assert result["report"] == report
+
+
+def test_calibration_requires_matching_checkpoint_fingerprint(tmp_path):
+    path = tmp_path / "calibration.json"
+    path.write_text('{"temperature": 1.5, "stage2_sha256": "current"}')
+    assert _load_calibration(path, "current")["available"] is True
+    assert _load_calibration(path, "replaced")["available"] is False
+
+
+def test_calibration_rejects_non_positive_or_non_finite_temperature(tmp_path):
+    path = tmp_path / "calibration.json"
+    for temperature in ("0", "-1", '"nan"', '"inf"'):
+        path.write_text('{"temperature": ' + temperature + "}")
+        assert _load_calibration(path)["available"] is False
+
+
+def test_checkpoint_loader_reads_tensors_and_records_fingerprint(tmp_path):
+    from hashlib import sha256
+
+    import torch
+
+    from inference.checkpoints import load_checkpoint
+
+    path = tmp_path / "tensor-fixture.pt"
+    torch.save({"model_state_dict": {"fixture": torch.tensor([1, 2])}}, path)
+    checkpoint, digest = load_checkpoint(path)
+    assert checkpoint["model_state_dict"]["fixture"].tolist() == [1, 2]
+    assert digest == sha256(path.read_bytes()).hexdigest()

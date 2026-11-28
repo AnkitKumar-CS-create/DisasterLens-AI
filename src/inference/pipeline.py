@@ -15,6 +15,7 @@ values, which is invalid for a discrete class mask.
 """
 
 import json
+import math
 from pathlib import Path
 
 import cv2
@@ -23,6 +24,7 @@ import torch
 from PIL import Image
 
 from data.transforms import build_transform
+from inference.checkpoints import load_checkpoint
 from models.siamese_unet import SiameseUNet
 from models.unet import build_localization_model
 
@@ -34,7 +36,7 @@ DEFAULT_CALIBRATION_REPORT = PROJECT_ROOT / "docs" / "calibration_report.json"
 DAMAGE_CLASS_NAMES = ["background", "no-damage", "minor-damage", "major-damage", "destroyed"]
 
 
-def _load_calibration(path: Path) -> dict:
+def _load_calibration(path: Path, stage2_sha256: str | None = None) -> dict:
     """Sprint 7: post-hoc temperature-scaling calibration (see
     inference/calibrate_confidence.py), fit against the real validation
     split - small JSON metadata alongside the checkpoints, not part of the
@@ -50,7 +52,12 @@ def _load_calibration(path: Path) -> dict:
     try:
         with open(path) as f:
             report = json.load(f)
-        return {"available": True, "temperature": float(report["temperature"]), "report": report}
+        temperature = float(report["temperature"])
+        if not math.isfinite(temperature) or temperature <= 0:
+            raise ValueError("Invalid calibration temperature")
+        if stage2_sha256 is not None and report.get("stage2_sha256") != stage2_sha256:
+            raise ValueError("Calibration does not match the loaded Stage 2 checkpoint")
+        return {"available": True, "temperature": temperature, "report": report}
     except (OSError, ValueError, KeyError, TypeError):
         return {"available": False, "temperature": 1.0, "report": None}
 
@@ -87,24 +94,26 @@ class TwoStageInferencePipeline:
         self.img_size = img_size
         self.building_threshold = building_threshold
         self.transform = build_transform(img_size, augment=False)
-        self.stage2_calibration = _load_calibration(calibration_report)
 
-        stage1_state = torch.load(stage1_ckpt, map_location="cpu", weights_only=False)
-        self.stage1_model = build_localization_model()
+        stage1_state, stage1_sha256 = load_checkpoint(stage1_ckpt)
+        self.stage1_model = build_localization_model(encoder_weights=None)
         self.stage1_model.load_state_dict(stage1_state["model_state_dict"], strict=True)
         self.stage1_model.to(self.device).eval()
         self.stage1_ckpt_info = {
-            "path": str(stage1_ckpt),
+            "path": Path(stage1_ckpt).name,
+            "sha256": stage1_sha256,
             "epoch": stage1_state["epoch"],
             "val_metrics": stage1_state["val_metrics"],
         }
 
-        stage2_state = torch.load(stage2_ckpt, map_location="cpu", weights_only=False)
-        self.stage2_model = SiameseUNet(num_classes=5)
+        stage2_state, stage2_sha256 = load_checkpoint(stage2_ckpt)
+        self.stage2_calibration = _load_calibration(calibration_report, stage2_sha256)
+        self.stage2_model = SiameseUNet(num_classes=5, encoder_weights=None)
         self.stage2_model.load_state_dict(stage2_state["model_state_dict"], strict=True)
         self.stage2_model.to(self.device).eval()
         self.stage2_ckpt_info = {
-            "path": str(stage2_ckpt),
+            "path": Path(stage2_ckpt).name,
+            "sha256": stage2_sha256,
             "epoch": stage2_state["epoch"],
             "val_metrics": stage2_state["val_metrics"],
         }

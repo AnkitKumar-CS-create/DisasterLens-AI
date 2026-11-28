@@ -317,6 +317,8 @@ def run_inference(
             stage2_checkpoint=pipeline.stage2_ckpt_info["path"],
             stage2_epoch=pipeline.stage2_ckpt_info["epoch"],
             device=str(pipeline.device),
+            stage1_sha256=pipeline.stage1_ckpt_info.get("sha256"),
+            stage2_sha256=pipeline.stage2_ckpt_info.get("sha256"),
         ),
         visualizations=Visualizations(
             original_pre=_encode_png_b64(pre_arr),

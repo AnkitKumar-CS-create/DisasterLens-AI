@@ -33,6 +33,7 @@ import torch
 from torch.utils.data import DataLoader
 
 from data.dataset import XBDDataset
+from inference.checkpoints import load_checkpoint
 from models.siamese_unet import SiameseUNet
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -148,8 +149,8 @@ def main():
     if not STAGE2_CKPT.exists():
         raise RuntimeError(f"Stage 2 checkpoint not found at {STAGE2_CKPT} - cannot calibrate without it")
 
-    ckpt = torch.load(STAGE2_CKPT, map_location="cpu", weights_only=False)
-    model = SiameseUNet(num_classes=NUM_CLASSES)
+    ckpt, stage2_sha256 = load_checkpoint(STAGE2_CKPT)
+    model = SiameseUNet(num_classes=NUM_CLASSES, encoder_weights=None)
     model.load_state_dict(ckpt["model_state_dict"], strict=True)
     model.to(device).eval()
     print(f"Loaded checkpoint epoch {ckpt['epoch']}\n")
@@ -195,6 +196,7 @@ def main():
         "fitted_at": datetime.now(timezone.utc).isoformat(),
         "stage2_checkpoint": str(STAGE2_CKPT.relative_to(PROJECT_ROOT)),
         "stage2_epoch": ckpt["epoch"],
+        "stage2_sha256": stage2_sha256,
         "device": str(device),
         "val_split_tiles": n_tiles,
         "val_true_building_pixels": int(logits.shape[0]),
