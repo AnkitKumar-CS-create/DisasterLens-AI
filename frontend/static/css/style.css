@@ -1253,3 +1253,32 @@ input:focus-visible {
 .card {
     border-radius: 16px;
 }
+
+
+/* DisasterLens AI - Model Readiness */
+.model-notice {
+  padding: 16px 20px;
+  margin-bottom: 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+
+.model-notice strong {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.model-notice p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.model-notice[data-state="ready"] {
+  border-left: 4px solid var(--ok);
+}
+
+.model-notice[data-state="offline"] {
+  border-left: 4px solid var(--warn);
+}

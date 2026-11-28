@@ -39,6 +39,7 @@
 
   const state = {
     files: { pre: null, post: null },
+    backendReady: false,
     lastResult: null,
     activeView: "original",
     inspectMode: "regions", // "regions" | "buildings" | "zones" - see the Inspect toggle (Sprint 2/4)
@@ -79,6 +80,9 @@
   const thresholdValue = el("thresholdValue");
   const minSamplesInput = el("minSamplesInput");
   const analyzeBtn = el("analyzeBtn");
+  const modelNotice = el("modelNotice");
+  const modelNoticeTitle = el("modelNoticeTitle");
+  const modelNoticeMessage = el("modelNoticeMessage");
 
   const errorBanner = el("errorBanner");
   const errorBannerText = el("errorBannerText");
@@ -253,22 +257,54 @@
 
   async function checkBackend() {
     try {
-      const res = await fetch(apiUrl(APP_CONFIG.HEALTH_ENDPOINT));
+      const res = await fetch(
+        apiUrl(APP_CONFIG.HEALTH_ENDPOINT),
+        { cache: "no-store" }
+      );
+
+      if (!res.ok) {
+        throw new Error(`Health check failed: ${res.status}`);
+      }
+
       const data = await res.json();
-      if (res.ok && data.status === "ok") {
-        state.backendDevice = data.device;
+      state.backendReady = data.status === "ok";
+      state.backendDevice = state.backendReady ? data.device : null;
+
+      if (state.backendReady) {
         apiStatusDot.dataset.state = "ok";
-        apiStatusText.textContent = `Backend ready · ${formatDeviceLabel(data.device)}`;
+        apiStatusText.textContent =
+          `Backend ready · ${formatDeviceLabel(data.device)}`;
+
+        modelNotice.dataset.state = "ready";
+        modelNoticeTitle.textContent = "AI Models Ready";
+        modelNoticeMessage.textContent =
+          "Upload two satellite images to start an analysis.";
       } else {
         apiStatusDot.dataset.state = "error";
-        apiStatusText.textContent = "Backend not ready";
+        apiStatusText.textContent = "AI models unavailable";
+
+        modelNotice.dataset.state = "offline";
+        modelNoticeTitle.textContent = "AI Models Unavailable";
+        modelNoticeMessage.textContent =
+          "The server is online, but trained model checkpoints " +
+          "are missing. Analysis is temporarily disabled.";
       }
     } catch (err) {
+      state.backendReady = false;
+      state.backendDevice = null;
+
       apiStatusDot.dataset.state = "error";
       apiStatusText.textContent = "Backend unreachable";
-    }
-  }
 
+      modelNotice.dataset.state = "offline";
+      modelNoticeTitle.textContent = "Connection Unavailable";
+      modelNoticeMessage.textContent =
+        "Cannot connect to the server. Check whether FastAPI " +
+        "is running. The application will check again automatically.";
+    }
+
+    updateAnalyzeState();
+  }
   function startHealthPolling() {
     setInterval(() => {
       if (!document.hidden) checkBackend();
@@ -371,7 +407,11 @@
   }
 
   function updateAnalyzeState() {
-    analyzeBtn.disabled = !(state.files.pre && state.files.post);
+    analyzeBtn.disabled = !(
+      state.files.pre &&
+      state.files.post &&
+      state.backendReady
+    );
   }
 
   // ---------- Threshold ----------
@@ -424,7 +464,7 @@
   analyzeBtn.addEventListener("click", runAnalysis);
 
   async function runAnalysis() {
-    if (!state.files.pre || !state.files.post) return;
+    if (!state.files.pre || !state.files.post || !state.backendReady) return;
     hideError();
     showView("loading");
     analyzeBtn.disabled = true;
@@ -477,7 +517,7 @@
         friendlyErrorMessage(err, "Could not reach the backend. Make sure the server is running, then try again.")
       );
     } finally {
-      analyzeBtn.disabled = !(state.files.pre && state.files.post);
+      updateAnalyzeState();
     }
   }
 

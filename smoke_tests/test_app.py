@@ -20,3 +20,10 @@ def test_api_info():
     with TestClient(app) as client:
         response = client.get("/api/v1/info")
         assert response.status_code == 200
+
+
+def test_model_readiness_notice():
+    with TestClient(app) as client:
+        response = client.get("/")
+        assert response.status_code == 200
+        assert 'id="modelNotice"' in response.text
