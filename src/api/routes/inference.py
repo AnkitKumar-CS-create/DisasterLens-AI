@@ -2,7 +2,9 @@
 
 import logging
 
-from starlette.concurrency import run_in_threadpool
+from functools import partial
+
+from anyio import CapacityLimiter, to_thread
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
@@ -18,6 +20,8 @@ from inference.pipeline import TwoStageInferencePipeline
 logger = logging.getLogger("terrashield.api")
 
 router = APIRouter(tags=["inference"])
+
+_inference_capacity = CapacityLimiter(1)
 
 ALLOWED_CONTENT_TYPES = {"image/png", "image/jpeg", "image/jpg", "image/tiff", "image/webp"}
 
@@ -73,13 +77,27 @@ async def predict(
     ),
     pipeline: TwoStageInferencePipeline = Depends(get_pipeline),
 ) -> PredictResponse:
+    return await predict_pair(
+        pipeline, pre_image, post_image, building_threshold, cluster_distance_px, min_samples,
+    )
+
+
+async def predict_pair(
+    pipeline: TwoStageInferencePipeline,
+    pre_image: UploadFile,
+    post_image: UploadFile,
+    building_threshold: float,
+    cluster_distance_px: float,
+    min_samples: int,
+) -> PredictResponse:
     pre_bytes = await _read_upload(pre_image, "pre_image")
     post_bytes = await _read_upload(post_image, "post_image")
 
     try:
-        return await run_in_threadpool(
-            run_inference, pipeline, pre_bytes, post_bytes,
-            building_threshold, cluster_distance_px, min_samples,
+        return await to_thread.run_sync(
+            partial(run_inference, pipeline, pre_bytes, post_bytes,
+                    building_threshold, cluster_distance_px, min_samples),
+            limiter=_inference_capacity,
         )
     except InvalidImageError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

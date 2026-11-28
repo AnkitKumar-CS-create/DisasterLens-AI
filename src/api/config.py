@@ -9,6 +9,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings:
+    database_url: str = os.environ.get("DISASTERLENS_DATABASE_URL", "").strip()
     stage1_checkpoint: Path = Path(
         os.environ.get("TERRASHIELD_STAGE1_CKPT", str(PROJECT_ROOT / "checkpoints" / "stage1" / "best.pt"))
     )

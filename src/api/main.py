@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from api.config import settings
-from api.routes import health, inference, report
+from api.routes import analyses, health, inference, report
 from inference.pipeline import TwoStageInferencePipeline
 
 
@@ -109,6 +109,9 @@ app.include_router(
 )
 
 
+app.include_router(analyses.router, prefix="/api/v1")
+
+
 # Application information endpoint
 @app.get("/api/v1/info", tags=["health"])
 async def info():
@@ -116,6 +119,7 @@ async def info():
         "name": "DisasterLens AI API",
         "version": app.version,
         "docs": "/docs",
+        "history_enabled": bool(settings.database_url),
     }
 
 
