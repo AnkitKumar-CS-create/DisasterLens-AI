@@ -1,25 +1,50 @@
-# One-command deployment: `docker compose up --build`.
-#
-# Requires checkpoints/ (checkpoints/stage1/best.pt, checkpoints/stage2/
-# best.pt) to already exist on the host - trained weights are bring-your-
-# own, never baked into the image (see README "Dataset" / "Installation").
-# data/ is optional at serving time (only needed to re-run
-# calibrate_confidence.py or the training/audit scripts, not to serve
-# /api/v1/predict) and is left out of this default mount for that reason.
+x-app: &app
+  image: disasterlens-ai:local
+  build: .
+  environment:
+    DISASTERLENS_DATABASE_URL: postgresql+psycopg://disasterlens:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/disasterlens?connect_timeout=3
+    TERRASHIELD_API_KEY: ${TERRASHIELD_API_KEY:?Set TERRASHIELD_API_KEY in .env}
+    TERRASHIELD_CORS_ORIGINS: http://localhost:8000,http://127.0.0.1:8000
+    TERRASHIELD_CALIBRATION_REPORT: /app/checkpoints/calibration.json
+
 services:
-  terrashield:
-    build: .
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: disasterlens
+      POSTGRES_USER: disasterlens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "disasterlens", "-d", "disasterlens"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - database:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  migrate:
+    <<: *app
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./checkpoints:/app/checkpoints:ro
-      # Mounting the whole directory (not just calibration_report.json)
-      # deliberately avoids Docker's bind-mount gotcha where mounting a
-      # single file that doesn't yet exist on the host silently creates an
-      # empty directory in the container instead - and lets a freshly
-      # regenerated calibration report take effect on container restart
-      # without rebuilding the image.
-      - ./docs:/app/docs:ro
-    environment:
-      - TERRASHIELD_RATE_LIMIT_PER_MINUTE=20
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/livez', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
+
+volumes:
+  database:
