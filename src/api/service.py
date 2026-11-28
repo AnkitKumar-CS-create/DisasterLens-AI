@@ -12,6 +12,7 @@ import time
 import numpy as np
 from PIL import Image, UnidentifiedImageError
 
+from api.config import settings
 from api.schemas import (
     BuildingAssessment,
     BuildingResult,
@@ -57,11 +58,20 @@ class InvalidImageError(ValueError):
 
 def _decode_image(raw: bytes, field_name: str) -> np.ndarray:
     try:
-        return np.array(Image.open(io.BytesIO(raw)).convert("RGB"))
-    except UnidentifiedImageError as e:
-        raise InvalidImageError(f"'{field_name}' is not a valid image file") from e
-    except Exception as e:
-        raise InvalidImageError(f"Could not decode '{field_name}': {e}") from e
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.format not in {"PNG", "JPEG", "TIFF", "WEBP"}:
+                raise InvalidImageError(f"'{field_name}' has an unsupported image format")
+            if image.width * image.height > settings.max_image_pixels:
+                raise InvalidImageError(f"'{field_name}' exceeds the decoded image pixel limit")
+            return np.array(image.convert("RGB"))
+    except InvalidImageError:
+        raise
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as exc:
+        raise InvalidImageError(f"'{field_name}' exceeds the decoded image pixel limit") from exc
+    except UnidentifiedImageError as exc:
+        raise InvalidImageError(f"'{field_name}' is not a valid image file") from exc
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise InvalidImageError(f"Could not decode '{field_name}'") from exc
 
 
 def _encode_png_b64(arr: np.ndarray) -> str:

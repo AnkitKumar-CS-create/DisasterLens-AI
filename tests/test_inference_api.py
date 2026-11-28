@@ -350,6 +350,28 @@ def test_predict_mismatched_dimensions_returns_400(validation_client, png_bytes)
     assert "does not match" in resp.json()["detail"]
 
 
+@pytest.mark.parametrize(
+    ("setting", "limit", "status", "message"),
+    [
+        ("max_upload_mb", 0.00001, 413, "exceeds max upload size"),
+        ("max_image_pixels", 100, 400, "exceeds the decoded image pixel limit"),
+    ],
+)
+def test_predict_enforces_input_limits(validation_client, png_bytes, api_settings, monkeypatch,
+                                      setting, limit, status, message):
+    monkeypatch.setattr(api_settings, setting, limit)
+    image = png_bytes()
+    response = validation_client.post(
+        "/api/v1/predict",
+        files={
+            "pre_image": ("pre.png", image, "image/png"),
+            "post_image": ("post.png", image, "image/png"),
+        },
+    )
+    assert response.status_code == status
+    assert message in response.json()["detail"]
+
+
 def test_predict_returns_503_without_models(missing_model_client, png_bytes):
     image = png_bytes()
     resp = missing_model_client.post(

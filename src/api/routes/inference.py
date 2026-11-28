@@ -2,6 +2,8 @@
 
 import logging
 
+from starlette.concurrency import run_in_threadpool
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from api.auth import enforce_api_key
@@ -27,8 +29,8 @@ async def _read_upload(upload: UploadFile, field_name: str) -> bytes:
             detail=f"'{field_name}': unsupported content type {upload.content_type!r}. "
             f"Allowed: {sorted(ALLOWED_CONTENT_TYPES)}",
         )
-    data = await upload.read()
-    max_bytes = settings.max_upload_mb * 1024 * 1024
+    max_bytes = int(settings.max_upload_mb * 1024 * 1024)
+    data = await upload.read(max_bytes + 1)
     if len(data) > max_bytes:
         raise HTTPException(
             status_code=413,
@@ -75,7 +77,10 @@ async def predict(
     post_bytes = await _read_upload(post_image, "post_image")
 
     try:
-        return run_inference(pipeline, pre_bytes, post_bytes, building_threshold, cluster_distance_px, min_samples)
+        return await run_in_threadpool(
+            run_inference, pipeline, pre_bytes, post_bytes,
+            building_threshold, cluster_distance_px, min_samples,
+        )
     except InvalidImageError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception:

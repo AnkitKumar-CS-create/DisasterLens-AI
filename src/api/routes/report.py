@@ -22,7 +22,7 @@ router = APIRouter(tags=["report"])
 
 
 @router.post("/report", dependencies=[Depends(enforce_api_key), Depends(enforce_rate_limit)])
-async def generate_report(data: PredictResponse) -> Response:
+def generate_report(data: PredictResponse) -> Response:
     try:
         pdf_bytes = generate_report_pdf(data)
     except ReportGenerationError as e:
