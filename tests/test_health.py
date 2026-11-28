@@ -19,3 +19,11 @@ def test_lifespan_reports_not_ready_on_missing_checkpoint(missing_model_client):
     resp = missing_model_client.get("/health")
     assert resp.status_code == 200
     assert resp.json()["status"] == "not_ready"
+
+
+def test_liveness_and_readiness_are_distinct(missing_model_client, api_settings, monkeypatch):
+    monkeypatch.setattr(api_settings, "database_url", "")
+    assert missing_model_client.get("/livez").json() == {"status": "ok"}
+    ready = missing_model_client.get("/readyz")
+    assert ready.status_code == 503
+    assert ready.json() == {"status": "not_ready", "reasons": ["models_unavailable"]}
